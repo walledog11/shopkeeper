@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { ROUTINE_REPLY_CHOICES } from "@/lib/agent/autonomy-tiers";
 import { cn } from "@/lib/ui/cn";
 
@@ -57,30 +55,5 @@ export function SettingsPreview() {
         </div>
       ))}
     </div>
-  );
-}
-
-export function Limits() {
-  return (
-    <section
-      aria-labelledby="limits-heading"
-      className="mx-auto grid max-w-6xl items-center gap-14 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-2 lg:gap-20"
-    >
-      <div className="max-w-xl">
-        <h2 id="limits-heading" className="m-display m-h2">You decide how much it does alone.</h2>
-        <p className="m-lede mt-5 text-[1.125rem]">
-          Choose whether it answers routine questions on its own or shows you every reply first.
-          Every action it takes is logged, along with who approved it.
-        </p>
-        <Link
-          href="/product/security"
-          className="mt-8 inline-flex items-center gap-1.5 text-[15px] font-medium text-[color:var(--m-ink)] underline decoration-[color:var(--m-line-strong)] underline-offset-4 transition-colors hover:decoration-[color:var(--m-ink)]"
-        >
-          How we keep your store safe
-          <ArrowRight className="size-4" aria-hidden />
-        </Link>
-      </div>
-      <SettingsPreview />
-    </section>
   );
 }
