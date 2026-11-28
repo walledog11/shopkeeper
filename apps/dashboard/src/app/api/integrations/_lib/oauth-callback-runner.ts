@@ -68,7 +68,7 @@ export async function runOAuthCallback<ErrorCode extends OAuthErrorCode>(options
   // correlation cookie. It is safe to report the cancellation, but there is no
   // attempt or organization to attribute it to.
   if (providerError && providerErrorCode && !state) {
-    logger.warn({ error: providerError }, `[${descriptor.logPrefix}] Provider returned an error`);
+    logProviderError(descriptor, providerError, providerErrorCode);
     return completeResponse(descriptor, { status: 'failed', error: providerErrorCode });
   }
 
@@ -138,7 +138,7 @@ export async function runOAuthCallback<ErrorCode extends OAuthErrorCode>(options
   }
 
   if (providerError && providerErrorCode) {
-    logger.warn({ error: providerError }, `[${descriptor.logPrefix}] Provider returned an error`);
+    logProviderError(descriptor, providerError, providerErrorCode);
     await recordFailure(
       descriptor,
       session,
@@ -269,6 +269,19 @@ async function bestEffortAnalytics(
       `[${descriptor.logPrefix}] Analytics capture failed`,
     );
   }
+}
+
+function logProviderError(
+  descriptor: OAuthCallbackProviderDescriptor<OAuthErrorCode>,
+  providerError: string,
+  outcome: OAuthErrorCode,
+): void {
+  logger.warn(
+    { error: providerError },
+    outcome === 'access_denied'
+      ? `[${descriptor.logPrefix}] User denied access`
+      : `[${descriptor.logPrefix}] Provider returned an error`,
+  );
 }
 
 function logUnexpectedError(
