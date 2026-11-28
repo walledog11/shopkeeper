@@ -5,6 +5,7 @@ import {
 } from '@shopkeeper/integrations/socialapi';
 import logger from '@/lib/server/logger';
 import { emitOpsAlert } from '@/lib/server/ops-alerts';
+import { storedSocialApiBrandId } from './socialapi-connection';
 
 interface SocialApiDisconnectIntegration {
   id: string;
@@ -25,12 +26,6 @@ function isSocialApiIntegration(integration: SocialApiDisconnectIntegration): bo
     && isRecord(integration.metadata)
     && isRecord(integration.metadata.instagram)
     && integration.metadata.instagram.transport === 'socialapi';
-}
-
-function socialApiBrandId(metadata: unknown): string | null {
-  if (!isRecord(metadata) || !isRecord(metadata.instagram)) return null;
-  const value = metadata.instagram.socialApiBrandId;
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
 function recordCleanupWarning(
@@ -104,7 +99,7 @@ export async function revokeSocialApiAccountBeforeDisconnect(
   const result = await api.disconnectInstagramAccount(accountId);
   if (result.ok) return { ok: true };
   if (result.error.httpStatus === 404) {
-    const brandId = socialApiBrandId(integration.metadata);
+    const brandId = storedSocialApiBrandId(integration.metadata);
     const listed = brandId ? await api.listInstagramAccounts(brandId) : null;
     if (listed?.ok && !listed.data.some(account => account.id === accountId)) {
       logger.info(

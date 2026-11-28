@@ -37,7 +37,6 @@ function createDashboardLaunchEnv(overrides = {}) {
     IMESSAGE_LINE_HANDLE: '+15551234567',
     INSTAGRAM_INTEGRATION_ENABLED: 'false',
     SOCIALAPI_API_KEY: 'socialapi-key',
-    SOCIALAPI_BRAND_ID: 'brand_1',
     PRODUCT_ANALYTICS_ENABLED: 'false',
     PLAN_EXECUTION_LEDGER_MODE: 'enforce',
     ...overrides,

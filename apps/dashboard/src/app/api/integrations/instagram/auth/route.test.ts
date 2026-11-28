@@ -126,7 +126,6 @@ describe('POST /api/integrations/instagram/auth', () => {
   // reaches the direct-Meta authorize URL, even while the direct flag is still on.
   it('hands the workspace to SocialAPI instead of direct Meta once it is configured', async () => {
     vi.stubEnv('SOCIALAPI_API_KEY', 'sapi-key');
-    vi.stubEnv('SOCIALAPI_BRAND_ID', 'brand_1');
 
     const request = new Request('http://localhost/api/integrations/instagram/auth', {
       method: 'POST',
@@ -137,9 +136,8 @@ describe('POST /api/integrations/instagram/auth', () => {
     expect(createSessionCookies).not.toHaveBeenCalled();
   });
 
-  it('leaves the workspace on direct Meta while SocialAPI has no brand and that flag is open', async () => {
-    vi.stubEnv('SOCIALAPI_API_KEY', 'sapi-key');
-    vi.stubEnv('SOCIALAPI_BRAND_ID', '');
+  it('leaves the workspace on direct Meta while SocialAPI has no key and that flag is open', async () => {
+    vi.stubEnv('SOCIALAPI_API_KEY', '');
 
     const response = await POST(new Request('http://localhost/api/integrations/instagram/auth', {
       method: 'POST',

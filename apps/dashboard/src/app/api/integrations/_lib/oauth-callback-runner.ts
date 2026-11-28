@@ -38,14 +38,13 @@ export interface OAuthCallbackProviderDescriptor<ErrorCode extends OAuthErrorCod
   invalidCallbackError: ErrorCode;
   logPrefix: string;
   provider: OAuthProvider;
-  serverError: ErrorCode;
   /**
-   * Query parameter carrying *our* correlation state. It is `state` for every
-   * provider that echoes the value we gave it; a provider that mints its own
-   * state names a different parameter, and its `state` is then the provider's
-   * to verify rather than ours.
+   * Maps the provider's `error` parameter to the outcome shown. Without it every
+   * provider error reads as a cancellation, which is what an OAuth `error` means;
+   * a provider that reports its own failure codes there maps them.
    */
-  stateParam?: string;
+  providerError?: (error: string) => ErrorCode | 'access_denied';
+  serverError: ErrorCode;
   stateMismatchError: ErrorCode;
 }
 
@@ -58,16 +57,19 @@ export async function runOAuthCallback<ErrorCode extends OAuthErrorCode>(options
 }): Promise<Response> {
   const { complete, descriptor, request } = options;
   const { searchParams } = new URL(request.url);
-  const state = searchParams.get(descriptor.stateParam ?? 'state');
+  const state = searchParams.get('state');
   const providerError = searchParams.get('error');
+  const providerErrorCode = providerError
+    ? descriptor.providerError?.(providerError) ?? 'access_denied'
+    : null;
   const code = firstSearchParam(searchParams, descriptor.codeAliases ?? ['code']);
 
   // Providers can redirect a cancellation after the browser has lost its
   // correlation cookie. It is safe to report the cancellation, but there is no
   // attempt or organization to attribute it to.
-  if (providerError && !state) {
-    logger.warn({ error: providerError }, `[${descriptor.logPrefix}] User denied access`);
-    return completeResponse(descriptor, { status: 'failed', error: 'access_denied' });
+  if (providerError && providerErrorCode && !state) {
+    logger.warn({ error: providerError }, `[${descriptor.logPrefix}] Provider returned an error`);
+    return completeResponse(descriptor, { status: 'failed', error: providerErrorCode });
   }
 
   let callbackSession;
@@ -135,12 +137,17 @@ export async function runOAuthCallback<ErrorCode extends OAuthErrorCode>(options
     });
   }
 
-  if (providerError) {
-    logger.warn({ error: providerError }, `[${descriptor.logPrefix}] User denied access`);
-    await recordFailure(descriptor, session, organizationId, 'access_denied');
+  if (providerError && providerErrorCode) {
+    logger.warn({ error: providerError }, `[${descriptor.logPrefix}] Provider returned an error`);
+    await recordFailure(
+      descriptor,
+      session,
+      organizationId,
+      providerErrorCode === 'access_denied' ? 'access_denied' : 'validation_failed',
+    );
     return sessionResponse(descriptor, session, {
       status: 'failed',
-      error: 'access_denied',
+      error: providerErrorCode,
     });
   }
 

@@ -17,6 +17,7 @@ export const OAUTH_ERROR_MESSAGES = {
   email_forwarding_active: 'This workspace already gets email through forwarding. Disconnect forwarding before connecting Gmail, or every email would arrive twice.',
   not_professional_account: 'Only Instagram Professional accounts (Business or Creator) can connect.',
   instagram_account_in_use: 'This Instagram account is already connected to another Shopkeeper workspace.',
+  instagram_account_already_linked: 'A different Instagram account is connected here. Disconnect it first, then connect the new account.',
   instagram_account_not_ready: 'Instagram authorized the connection, but the account is not ready to receive DMs yet. Please try again in a few minutes.',
   webhook_subscription_failed: 'Instagram connected, but DM delivery could not be activated. Please try again.',
   provider_unavailable: 'The provider is temporarily unavailable. Please try again later.',

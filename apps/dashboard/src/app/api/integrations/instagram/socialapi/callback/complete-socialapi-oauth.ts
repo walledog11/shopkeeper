@@ -8,27 +8,25 @@ import { getSocialApiConnectConfig } from '@/lib/socialapi/config';
 import type { OAuthCallbackCompletionResult } from '@/app/api/integrations/_lib/oauth-callback-runner';
 import { InstagramAccountInUseError } from '@/app/api/integrations/_lib/instagram-connection';
 import { persistSocialApiConnection } from '@/app/api/integrations/_lib/socialapi-connection';
-import { socialApiRedirectUri } from '@/app/api/integrations/instagram/auth/socialapi-connect';
+import { logSocialApiError } from '@/app/api/integrations/instagram/auth/socialapi-connect';
 
 export type SocialApiOAuthError =
+  | 'instagram_account_already_linked'
   | 'instagram_account_in_use'
   | 'instagram_account_not_ready'
   | 'instagram_not_available'
   | 'invalid_callback'
   | 'provider_unavailable'
-  | 'state_mismatch'
-  | 'token_exchange_failed';
+  | 'server_error'
+  | 'state_mismatch';
 
 export type CompleteSocialApiOAuthResult = OAuthCallbackCompletionResult<SocialApiOAuthError>;
 
 export interface CompleteSocialApiOAuthInput {
-  appUrl: string;
-  attemptState: string;
-  code: string;
+  accountId: string;
+  brandId: string | null;
   organizationId: string;
-  providerState: string | null;
-  savedBrandId: string | undefined;
-  savedProviderState: string | undefined;
+  status: string | null;
 }
 
 function failure(
@@ -47,67 +45,48 @@ function providerFailureCategory(error: SocialApiError): IntegrationFailureCateg
   return 'validation_failed';
 }
 
-function logProviderError(step: string, error: SocialApiError): void {
-  logger.error(
-    {
-      category: error.category,
-      code: error.code,
-      httpStatus: error.httpStatus,
-      providerMessage: error.message.slice(0, 500),
-      requestId: error.requestId,
-      step,
-    },
-    `[SocialAPI OAuth] ${step} failed`,
-  );
+/** SocialAPI reports a failed connect as `error=<code>` on the redirect. */
+export function socialApiCallbackError(error: string): SocialApiOAuthError | 'access_denied' {
+  switch (error) {
+    case 'access_denied':
+      return 'access_denied';
+    case 'account.already_linked':
+      return 'instagram_account_already_linked';
+    case 'exchange_failed':
+    case 'internal_error':
+      return 'provider_unavailable';
+    default:
+      return 'server_error';
+  }
 }
 
 export async function completeSocialApiOAuth(
   input: CompleteSocialApiOAuthInput,
 ): Promise<CompleteSocialApiOAuthResult> {
-  // The brand is re-read from configuration rather than from the callback: the
-  // sealed cookie only proves it has not changed under a flow already in the air.
   const socialApi = getSocialApiConnectConfig();
   if (!socialApi) {
     logger.error('[SocialAPI OAuth] Callback while SocialAPI is not configured');
     return failure('instagram_not_available', 'validation_failed');
   }
-  if (input.savedBrandId && input.savedBrandId !== socialApi.brandId) {
-    logger.error('[SocialAPI OAuth] SocialAPI brand changed during the connect attempt');
-    return failure('instagram_not_available', 'validation_failed');
+
+  // SocialAPI finishes the Instagram authorization itself and redirects with the
+  // account it connected. Those parameters are a claim, not proof: the account is
+  // read back from our own SocialAPI workspace, in the brand the redirect names,
+  // before anything is stored.
+  if (input.status !== 'success' || !input.brandId) {
+    logger.error(
+      { brandPresent: Boolean(input.brandId), status: input.status },
+      '[SocialAPI OAuth] Callback did not report a connected account',
+    );
+    return failure('invalid_callback', 'validation_failed');
   }
 
-  // SocialAPI issues the OAuth state, so this is the provider half of the
-  // correlation. Our own half is the `attempt` parameter the runner already
-  // matched against the sealed cookie before calling this.
-  if (!input.savedProviderState || input.savedProviderState !== input.providerState) {
-    logger.error('[SocialAPI OAuth] Provider state did not match the started attempt');
-    return failure('state_mismatch', 'state_mismatch');
-  }
-
-  const api = createSocialApiClient({
+  const account = await createSocialApiClient({
     apiKey: socialApi.apiKey,
     baseUrl: socialApi.baseUrl,
-  });
-
-  const exchange = await api.exchangeInstagramCode({
-    code: input.code,
-    redirectUri: socialApiRedirectUri(input.appUrl, input.attemptState),
-    state: input.savedProviderState,
-  });
-  if (!exchange.ok) {
-    logProviderError('OAuth exchange', exchange.error);
-    return failure('token_exchange_failed', providerFailureCategory(exchange.error));
-  }
-
-  // Ownership is verified against the configured brand rather than taken from the
-  // exchange: a brand-scoped lookup proves this account landed in our brand and
-  // not somewhere else in the vendor account.
-  const account = await api.getInstagramAccount({
-    accountId: exchange.data.accountId,
-    brandId: socialApi.brandId,
-  });
+  }).getInstagramAccount({ accountId: input.accountId, brandId: input.brandId });
   if (!account.ok) {
-    logProviderError('Account verification', account.error);
+    logSocialApiError('Account verification', account.error);
     return account.error.category === 'validation'
       ? failure('invalid_callback', 'validation_failed')
       : failure('provider_unavailable', providerFailureCategory(account.error));
@@ -127,7 +106,7 @@ export async function completeSocialApiOAuth(
   let persisted;
   try {
     persisted = await persistSocialApiConnection({
-      brandId: socialApi.brandId,
+      brandId: input.brandId,
       connectedAt: new Date(),
       organizationId: input.organizationId,
       providerAccountId: account.data.id,

@@ -2,6 +2,7 @@ import { ChannelType, db, Prisma } from '@shopkeeper/db';
 import type { Integration, Prisma as PrismaTypes } from '@prisma/client';
 
 import { AmbiguousInstagramIntegrationError } from '@shopkeeper/integrations/instagram';
+import { isRecord } from '@shopkeeper/shared/guards';
 import { assertInstagramUsernameUnclaimed, InstagramAccountInUseError } from './instagram-connection';
 
 export interface PersistSocialApiConnectionInput {
@@ -44,6 +45,22 @@ function socialApiMetadata(
       connectedAt: input.connectedAt.toISOString(),
     },
   } as PrismaTypes.InputJsonValue;
+}
+
+/** The SocialAPI brand a row's account was connected into, if it records one. */
+export function storedSocialApiBrandId(metadata: unknown): string | null {
+  if (!isRecord(metadata) || !isRecord(metadata.instagram)) return null;
+  const value = metadata.instagram.socialApiBrandId;
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/** The brand of the workspace's current Instagram row, which a reconnect goes back into. */
+export async function findWorkspaceSocialApiBrandId(clerkOrgId: string): Promise<string | null> {
+  const integration = await db.integration.findFirst({
+    where: { platform: ChannelType.ig_dm, organization: { clerkOrgId } },
+    select: { metadata: true },
+  });
+  return storedSocialApiBrandId(integration?.metadata);
 }
 
 /**

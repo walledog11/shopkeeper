@@ -3,7 +3,7 @@ import { getDashboardAppUrl } from '@/lib/env';
 import logger from '@/lib/server/logger';
 import { createPostRedirectResponse } from '@/lib/server/post-redirect-response';
 import { runOAuthCallback } from '@/app/api/integrations/_lib/oauth-callback-runner';
-import { completeSocialApiOAuth } from './complete-socialapi-oauth';
+import { completeSocialApiOAuth, socialApiCallbackError } from './complete-socialapi-oauth';
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -30,20 +30,18 @@ export async function POST(request: Request) {
       invalidCallbackError: 'invalid_callback',
       logPrefix: 'SocialAPI OAuth',
       provider: 'instagram',
+      // SocialAPI completes the authorization itself and redirects with the
+      // account it connected instead of a code, and `state` back as we sent it.
+      codeAliases: ['account_id'],
+      providerError: socialApiCallbackError,
       serverError: 'server_error',
-      // SocialAPI owns `state`; ours rides the redirect URI it echoes back.
-      stateParam: 'attempt',
-      extraSessionFields: ['socialApiState', 'socialApiBrandId'],
       stateMismatchError: 'state_mismatch',
     },
-    complete: ({ code, organizationId, searchParams, session }) => completeSocialApiOAuth({
-      appUrl,
-      attemptState: session.attemptId,
-      code,
+    complete: ({ code, organizationId, searchParams }) => completeSocialApiOAuth({
+      accountId: code,
+      brandId: searchParams.get('brand_id'),
       organizationId,
-      providerState: searchParams.get('state'),
-      savedBrandId: session.extra.socialApiBrandId,
-      savedProviderState: session.extra.socialApiState,
+      status: searchParams.get('status'),
     }),
   });
 }

@@ -46,7 +46,6 @@ const CONTRACTS = {
       'IMESSAGE_LINE_HANDLE',
       'INSTAGRAM_INTEGRATION_ENABLED',
       'SOCIALAPI_API_KEY',
-      'SOCIALAPI_BRAND_ID',
     ],
     absoluteUrlVars: [
       'APP_URL',

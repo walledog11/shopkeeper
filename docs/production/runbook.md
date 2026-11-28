@@ -144,7 +144,7 @@ daily LLM spend cap (`llm_daily_spend`).
   `PRICE_ID_STARTER`, `PRICE_ID_PRO`, `CLERK_WEBHOOK_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
   `GMAIL_PUBSUB_TOPIC` (`projects/<project>/topics/<topic>`), `IMESSAGE_LINE_HANDLE` (the handle
   merchants text; not a secret), `INSTAGRAM_INTEGRATION_ENABLED` (see [direct Meta](#instagram-via-direct-meta)),
-  `SOCIALAPI_API_KEY`, `SOCIALAPI_BRAND_ID` (see [Instagram via SocialAPI](#instagram-via-socialapi)).
+  `SOCIALAPI_API_KEY` (see [Instagram via SocialAPI](#instagram-via-socialapi)).
 - **Optional:**
   - `NEXT_PUBLIC_APP_URL` — if set, must equal `APP_URL` (equality-checked in production).
   - `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (required when `INSTAGRAM_INTEGRATION_ENABLED=true`);
@@ -1099,7 +1099,7 @@ secrets — never on `Integration`, in logs, jobs or client responses.
 
 | Where | Env |
 | --- | --- |
-| Dashboard (Vercel) | `SOCIALAPI_API_KEY` (connect, replies and disconnect — without it outbound refuses and disconnect can't revoke), `SOCIALAPI_BRAND_ID` (the brand every workspace connects under); `SOCIALAPI_BASE_URL` is ignored in production |
+| Dashboard (Vercel) | `SOCIALAPI_API_KEY` (connect, replies and disconnect — without it outbound refuses and disconnect can't revoke); `SOCIALAPI_BASE_URL` is ignored in production |
 | Gateway (Railway) | `SOCIALAPI_WEBHOOK_SECRET`; `SOCIALAPI_API_KEY` on both services for display names and Instagram replies (without it the gateway hands its Instagram sends to the dashboard; ingest works either way) |
 
 **Registering the webhook.** SocialAPI verifies a new endpoint with an unsigned `webhook.test`
@@ -1109,16 +1109,19 @@ secret, register `https://<gateway>/webhooks/socialapi`, set the returned secret
 services and redeploy. From then on every delivery, test deliveries included, must pass the V2
 signature (`x-socialapi-signature-v2` over `<timestamp>.<raw body>`); only `dm.received` creates work.
 
-**Opening connect.** Set `SOCIALAPI_API_KEY` and `SOCIALAPI_BRAND_ID` on Vercel and redeploy the
-dashboard. Every workspace then sees a Connect Instagram button and completes SocialAPI's OAuth itself;
-all accounts land in that one brand, and each row is told apart by its account (`providerAccountId`),
-which one workspace at a time may hold. Outbound follows the row's `metadata.instagram.transport`,
-so nothing else needs flipping. Verify the next DM to a connected account becomes a ticket in its
-workspace (`[Webhook] SocialAPI DM queued`). `[Webhook] SocialAPI account maps to no active SocialAPI
+**Connect.** With `SOCIALAPI_API_KEY` on Vercel, every workspace sees a Connect Instagram button.
+SocialAPI runs the Instagram sign-in and redirects to
+`https://app.useshopkeeper.com/api/integrations/instagram/socialapi/callback` with the account it
+connected; the callback reads that account back from its brand before storing it. A brand holds one
+Instagram account, so a first connect names no brand and SocialAPI creates one per workspace (each
+counts against the plan's brand allowance); a reconnect goes back into the row's brand. If SocialAPI's
+dashboard lists any redirect URIs (API configuration → Redirect URIs), that callback must be one of
+them, or every connect fails with `validation.redirect_uri_not_whitelisted`. A failed start or
+callback logs SocialAPI's error code (`[SocialAPI OAuth] … failed`). Disconnect deletes the account and
+leaves its empty brand; remove unused brands in SocialAPI if connects start failing with
+`billing.brands_limit`. Verify the next DM to a connected account becomes a ticket in its workspace
+(`[Webhook] SocialAPI DM queued`). `[Webhook] SocialAPI account maps to no active SocialAPI
 integration — ignoring` means no active row carries that account in `providerAccountId`.
-
-Unsetting `SOCIALAPI_BRAND_ID` stops **new** connects only; ingress and replies for connected rows
-keep working.
 
 **Disconnect.** The dashboard's disconnect, and workspace deletion, delete the account at SocialAPI
 before removing the row. A revoke that fails leaves the integration `cleanup_failed`, with the
@@ -1151,7 +1154,7 @@ railway run --service shopkeeper --environment production -- npm run audit:insta
 ```
 
 Then set `INSTAGRAM_INTEGRATION_ENABLED=true` and add the workspace's Clerk org ID to
-`INSTAGRAM_BETA_ORG_IDS`, with `SOCIALAPI_BRAND_ID` unset, on a workspace that holds no Instagram row
+`INSTAGRAM_BETA_ORG_IDS`, on an environment without `SOCIALAPI_API_KEY`, for a workspace that holds no Instagram row
 (`resolveInstagramConnectTransport` prefers SocialAPI whenever it is configured, and
 `integrations_instagram_organization_unique` allows one `ig_dm` row per organization); complete OAuth and confirm `/subscribed_apps` contains `messages`; confirm
 the `GET /webhooks/meta` handshake; send two quick DMs (one with an attachment) and confirm each
