@@ -6,7 +6,6 @@ import logger from "@/lib/server/logger"
 export interface SocialApiConnectConfig {
   apiKey: string
   baseUrl: string
-  brandId: string
 }
 
 /** Which Instagram connect flow, if any, this workspace may start. */
@@ -26,14 +25,14 @@ function readBaseUrl(): string {
 }
 
 /**
- * Instagram connect through SocialAPI is open to every workspace once the key and
- * the one brand every workspace connects under are set.
+ * Instagram connect through SocialAPI is open to every workspace once the key is
+ * set. Each workspace gets its own brand on its first connect, because a brand
+ * holds one Instagram account.
  */
 export function getSocialApiConnectConfig(): SocialApiConnectConfig | null {
   const apiKey = readEnv("SOCIALAPI_API_KEY")
-  const brandId = readEnv("SOCIALAPI_BRAND_ID")
-  if (!apiKey || !brandId) return null
-  return { apiKey, baseUrl: readBaseUrl(), brandId }
+  if (!apiKey) return null
+  return { apiKey, baseUrl: readBaseUrl() }
 }
 
 /**

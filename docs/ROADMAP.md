@@ -114,8 +114,9 @@ Resumes with the first real merchant.
 
 - **SocialAPI hardening** (S1–S6 in [the transport plan](socialapi-transport-plan.md)):
   `dm.sent` correlation (a reply typed in the Instagram app never reaches the thread),
-  missed-delivery recovery, account health probing, failed-connect compensation, and a
-  reconnect that switches accounts, which deletes the old row without revoking it.
+  missed-delivery recovery, account health probing, failed-connect compensation, a
+  reconnect that switches accounts, which deletes the old row without revoking it, and the
+  empty brand each disconnect leaves against the plan's brand allowance.
 - **Instagram reply latency:** about 10s from a DM to the first reply (21s before the
   database driver change). Instagram sends now leave from the gateway, not a cold
   dashboard function. What remains: model time (read about 2.3s, plan 1.6s a call),
@@ -217,9 +218,9 @@ Resumes with the first real merchant.
   once the path it guards runs. Money, tenant isolation and truthful outcomes are never
   skipped. (2026-09-10)
 - **SocialAPI is the `ig_dm` transport through the first 100 users.** Meta App Review
-  gates nothing; direct Meta stays closed to new workspaces. (2026-09-09) Every workspace
-  connects under one SocialAPI brand (`SOCIALAPI_BRAND_ID`), with no per-workspace admission
-  and no cap in code. (2026-11-28)
+  gates nothing; direct Meta stays closed to new workspaces. (2026-09-09) Connect is open to
+  every workspace with no admission list or cap in code; SocialAPI creates each workspace's
+  brand on its first connect, since a brand holds one Instagram account. (2026-11-28)
 - **Gmail working never proves Instagram ready.** Instagram is the core customer
   channel, iMessage the control surface, Telegram internal only. (2026-09-07)
 - **Damage claims need a photo before any compensation** (`damageEvidence:

@@ -418,15 +418,21 @@ function createConfig(options: SocialApiClientOptions): SocialApiClientConfig {
 export function createSocialApiClient(options: SocialApiClientOptions) {
   const config = createConfig(options);
   return {
-    beginInstagramConnect(input: { brandId: string; redirectUri: string }) {
+    /**
+     * Without `brandId`, SocialAPI creates a brand for the account. `state` comes
+     * back unchanged on the redirect to `redirectUri`, where SocialAPI reports the
+     * account it connected.
+     */
+    beginInstagramConnect(input: { brandId?: string; redirectUri: string; state?: string }) {
       return requestJson(config, '/accounts/connect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          brand_id: input.brandId,
+          ...(input.brandId ? { brand_id: input.brandId } : {}),
           platform: 'instagram',
           metadata: {},
           redirect_uri: input.redirectUri,
+          ...(input.state ? { state: input.state } : {}),
         }),
       }, parseConnect);
     },

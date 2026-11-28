@@ -35,9 +35,9 @@ function providerAuthorizeOrigins(): string[] {
 
   // SocialAPI mints the authorize URL at connect time, so its host is not
   // knowable here. The vendor domain is allowed as a whole while connect is
-  // open (the same two variables getSocialApiConnectConfig requires), plus
-  // whatever origin a non-production base URL points at.
-  if (process.env.SOCIALAPI_API_KEY?.trim() && process.env.SOCIALAPI_BRAND_ID?.trim()) {
+  // open (the key getSocialApiConnectConfig requires), plus whatever origin a
+  // non-production base URL points at.
+  if (process.env.SOCIALAPI_API_KEY?.trim()) {
     origins.push('https://social-api.ai', 'https://*.social-api.ai');
     const baseUrl = process.env.SOCIALAPI_BASE_URL?.trim();
     if (baseUrl) {

@@ -1,34 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { exchangeInstagramCode, getInstagramAccount, persist } = vi.hoisted(() => ({
-  exchangeInstagramCode: vi.fn(),
+const { getInstagramAccount, persist } = vi.hoisted(() => ({
   getInstagramAccount: vi.fn(),
   persist: vi.fn(),
 }));
 
 vi.mock('@shopkeeper/integrations/socialapi', () => ({
-  createSocialApiClient: () => ({ exchangeInstagramCode, getInstagramAccount }),
+  createSocialApiClient: () => ({ getInstagramAccount }),
   SOCIALAPI_PRODUCTION_BASE_URL: 'https://api.social-api.ai/v1',
 }));
 
 vi.mock('@/app/api/integrations/_lib/socialapi-connection', () => ({
+  findWorkspaceSocialApiBrandId: vi.fn(),
   persistSocialApiConnection: persist,
 }));
 
 import { InstagramAccountInUseError } from '@/app/api/integrations/_lib/instagram-connection';
-import { completeSocialApiOAuth } from './complete-socialapi-oauth';
-
-const ATTEMPT = 'b'.repeat(32);
+import { completeSocialApiOAuth, socialApiCallbackError } from './complete-socialapi-oauth';
 
 function input(overrides: Partial<Parameters<typeof completeSocialApiOAuth>[0]> = {}) {
   return {
-    appUrl: 'https://app.example.com',
-    attemptState: ATTEMPT,
-    code: 'auth-code',
+    accountId: 'acc_1',
+    brandId: 'brand_1',
     organizationId: 'db-org-id',
-    providerState: 'provider-state',
-    savedBrandId: 'brand_1',
-    savedProviderState: 'provider-state',
+    status: 'success',
     ...overrides,
   };
 }
@@ -36,13 +31,6 @@ function input(overrides: Partial<Parameters<typeof completeSocialApiOAuth>[0]> 
 describe('completeSocialApiOAuth', () => {
   beforeEach(() => {
     vi.stubEnv('SOCIALAPI_API_KEY', 'sapi-key');
-    vi.stubEnv('SOCIALAPI_BRAND_ID', 'brand_1');
-    exchangeInstagramCode.mockResolvedValue({
-      ok: true,
-      data: { accountId: 'acc_1', platform: 'instagram', username: 'merchant' },
-      httpStatus: 200,
-      requestId: null,
-    });
     getInstagramAccount.mockResolvedValue({
       ok: true,
       data: {
@@ -68,18 +56,10 @@ describe('completeSocialApiOAuth', () => {
     vi.unstubAllEnvs();
   });
 
-  it('exchanges with the redirect URI connect used and persists the verified account', async () => {
+  it('reads the reported account back from its brand and persists it', async () => {
     const result = await completeSocialApiOAuth(input());
 
     expect(result).toEqual({ ok: true, integrationId: 'integration-1' });
-    expect(exchangeInstagramCode).toHaveBeenCalledWith({
-      code: 'auth-code',
-      redirectUri:
-        `https://app.example.com/api/integrations/instagram/socialapi/callback?attempt=${ATTEMPT}`,
-      state: 'provider-state',
-    });
-    // The account is verified against the assigned brand, never against a brand
-    // the callback carried.
     expect(getInstagramAccount).toHaveBeenCalledWith({ accountId: 'acc_1', brandId: 'brand_1' });
     expect(persist).toHaveBeenCalledWith(expect.objectContaining({
       brandId: 'brand_1',
@@ -89,19 +69,19 @@ describe('completeSocialApiOAuth', () => {
     }));
   });
 
-  it('rejects a provider state that does not match the started attempt', async () => {
-    const result = await completeSocialApiOAuth(input({ providerState: 'someone-elses-state' }));
+  it('rejects a redirect that does not report a connected account', async () => {
+    const result = await completeSocialApiOAuth(input({ status: 'selection_required' }));
 
     expect(result).toEqual({
       ok: false,
-      error: 'state_mismatch',
-      failureCategory: 'state_mismatch',
+      error: 'invalid_callback',
+      failureCategory: 'validation_failed',
     });
-    expect(exchangeInstagramCode).not.toHaveBeenCalled();
+    expect(getInstagramAccount).not.toHaveBeenCalled();
   });
 
   it('rejects a callback once SocialAPI is no longer configured', async () => {
-    vi.stubEnv('SOCIALAPI_BRAND_ID', '');
+    vi.stubEnv('SOCIALAPI_API_KEY', '');
 
     const result = await completeSocialApiOAuth(input());
 
@@ -110,14 +90,7 @@ describe('completeSocialApiOAuth', () => {
       error: 'instagram_not_available',
       failureCategory: 'validation_failed',
     });
-    expect(exchangeInstagramCode).not.toHaveBeenCalled();
-  });
-
-  it('rejects a callback whose brand changed mid-flow', async () => {
-    const result = await completeSocialApiOAuth(input({ savedBrandId: 'brand_stale' }));
-
-    expect(result).toMatchObject({ ok: false, error: 'instagram_not_available' });
-    expect(exchangeInstagramCode).not.toHaveBeenCalled();
+    expect(getInstagramAccount).not.toHaveBeenCalled();
   });
 
   // Persisting an account the vendor already wants reconnected would finish the
@@ -149,7 +122,7 @@ describe('completeSocialApiOAuth', () => {
     expect(persist).not.toHaveBeenCalled();
   });
 
-  it('refuses an account that did not land in the workspace brand', async () => {
+  it('refuses an account that is not in the brand the redirect named', async () => {
     getInstagramAccount.mockResolvedValue({
       ok: false,
       error: {
@@ -171,27 +144,6 @@ describe('completeSocialApiOAuth', () => {
     expect(persist).not.toHaveBeenCalled();
   });
 
-  it('maps a failed exchange to a token failure with the provider category', async () => {
-    exchangeInstagramCode.mockResolvedValue({
-      ok: false,
-      error: {
-        category: 'authentication',
-        httpStatus: 401,
-        code: null,
-        message: 'bad code',
-        requestId: null,
-      },
-    });
-
-    const result = await completeSocialApiOAuth(input());
-
-    expect(result).toEqual({
-      ok: false,
-      error: 'token_exchange_failed',
-      failureCategory: 'invalid_credentials',
-    });
-  });
-
   it('reports an account another workspace already holds', async () => {
     persist.mockRejectedValue(new InstagramAccountInUseError());
 
@@ -202,5 +154,13 @@ describe('completeSocialApiOAuth', () => {
       error: 'instagram_account_in_use',
       failureCategory: 'validation_failed',
     });
+  });
+});
+
+describe('socialApiCallbackError', () => {
+  it('keeps a cancellation a cancellation and names a different account', () => {
+    expect(socialApiCallbackError('access_denied')).toBe('access_denied');
+    expect(socialApiCallbackError('account.already_linked')).toBe('instagram_account_already_linked');
+    expect(socialApiCallbackError('billing.brands_limit')).toBe('server_error');
   });
 });

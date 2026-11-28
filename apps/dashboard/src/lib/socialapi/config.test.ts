@@ -4,13 +4,11 @@ import { getSocialApiConnectConfig, resolveInstagramConnectTransport } from "./c
 
 function configureSocialApi() {
   vi.stubEnv("SOCIALAPI_API_KEY", "sapi-key")
-  vi.stubEnv("SOCIALAPI_BRAND_ID", "brand_1")
 }
 
 describe("SocialAPI connect config", () => {
   beforeEach(() => {
     vi.stubEnv("SOCIALAPI_API_KEY", "")
-    vi.stubEnv("SOCIALAPI_BRAND_ID", "")
     vi.stubEnv("SOCIALAPI_BASE_URL", "")
   })
 
@@ -18,17 +16,13 @@ describe("SocialAPI connect config", () => {
     vi.unstubAllEnvs()
   })
 
-  it("is closed until the key and the brand are both present", () => {
+  it("is closed until the key is present", () => {
     expect(getSocialApiConnectConfig()).toBeNull()
 
     vi.stubEnv("SOCIALAPI_API_KEY", "sapi-key")
-    expect(getSocialApiConnectConfig()).toBeNull()
-
-    vi.stubEnv("SOCIALAPI_BRAND_ID", "brand_1")
     expect(getSocialApiConnectConfig()).toEqual({
       apiKey: "sapi-key",
       baseUrl: "https://api.social-api.ai/v1",
-      brandId: "brand_1",
     })
   })
 
@@ -47,7 +41,6 @@ describe("SocialAPI connect config", () => {
 describe("resolveInstagramConnectTransport", () => {
   beforeEach(() => {
     vi.stubEnv("SOCIALAPI_API_KEY", "")
-    vi.stubEnv("SOCIALAPI_BRAND_ID", "")
     vi.stubEnv("INSTAGRAM_INTEGRATION_ENABLED", "")
     vi.stubEnv("INSTAGRAM_BETA_ORG_IDS", "")
     vi.stubEnv("NODE_ENV", "production")

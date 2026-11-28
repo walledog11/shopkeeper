@@ -7,7 +7,7 @@ function client(fetchImpl: typeof fetch) {
 }
 
 describe('SocialAPI client', () => {
-  it('starts assigned-brand Instagram OAuth without exposing the API key in the URL', async () => {
+  it('starts Instagram OAuth without exposing the API key in the URL', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
       auth_url: 'https://www.instagram.com/oauth/authorize?state=provider-state',
       state: 'provider-state',
@@ -16,6 +16,7 @@ describe('SocialAPI client', () => {
     await expect(client(fetchMock).beginInstagramConnect({
       brandId: 'brand-1',
       redirectUri: 'https://dashboard.test/api/integrations/instagram/callback',
+      state: 'attempt-state',
     })).resolves.toMatchObject({ ok: true, data: { state: 'provider-state' } });
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -27,6 +28,7 @@ describe('SocialAPI client', () => {
       platform: 'instagram',
       metadata: {},
       redirect_uri: 'https://dashboard.test/api/integrations/instagram/callback',
+      state: 'attempt-state',
     });
   });
 

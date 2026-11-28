@@ -50,12 +50,21 @@ export async function requireAuthenticatedOAuthSession(): Promise<OAuthSessionRe
 
 /**
  * Mints the correlation state that identifies one connect attempt. A provider
- * that issues its own state needs ours to exist before the provider call — it
- * travels in the redirect URI — so the value may be supplied, but only in the
- * shape this module would have generated.
+ * that takes ours in its start call needs it to exist before that call, so the
+ * value may be supplied, but only in the shape this module would have generated.
  */
 export function createOAuthState(): string {
   return crypto.randomBytes(16).toString('hex');
+}
+
+/** Whether a connect start was opened in a popup, and where it returns to. */
+export function readOAuthNavigation(request: Request): { returnTo: string | null; mode: OAuthFlowMode } {
+  const { searchParams } = new URL(request.url);
+  const mode = searchParams.get('mode');
+  return {
+    returnTo: safeReturnTo(searchParams.get('returnTo')),
+    mode: isOAuthFlowMode(mode) ? mode : 'redirect',
+  };
 }
 
 export async function createOAuthSessionCookies(
@@ -65,9 +74,7 @@ export async function createOAuthSessionCookies(
   extra: Record<string, string | null | undefined> = {},
   suppliedState?: string,
 ): Promise<{ state: string; returnTo: string | null; mode: OAuthFlowMode }> {
-  const { searchParams } = new URL(request.url);
-  const returnTo = safeReturnTo(searchParams.get('returnTo'));
-  const mode = isOAuthFlowMode(searchParams.get('mode')) ? searchParams.get('mode') as OAuthFlowMode : 'redirect';
+  const { returnTo, mode } = readOAuthNavigation(request);
   if (suppliedState !== undefined && !OAUTH_STATE_PATTERN.test(suppliedState)) {
     throw new Error('OAuth state must be 32 hex characters');
   }
