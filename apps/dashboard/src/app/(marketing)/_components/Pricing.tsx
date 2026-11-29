@@ -1,4 +1,5 @@
 import { PLANS } from "@/lib/billing/plans";
+import { cn } from "@/lib/ui/cn";
 import { columnsClass, sectionClass } from "./section-layout";
 
 // Every plan runs the whole product: `PLANS` sells conversations and seats only.
@@ -6,23 +7,36 @@ import { columnsClass, sectionClass } from "./section-layout";
 export function Pricing() {
   return (
     <section id="pricing" aria-labelledby="pricing-heading" className={`${sectionClass} ${columnsClass}`}>
-      <h2 id="pricing-heading" className="m-display m-h2">Pricing</h2>
-      <div className="max-w-2xl">
-        <p className="m-lede text-[1.0625rem]">
-          Both plans include everything. You pay for conversations and seats, and a conversation is a new customer
-          thread in a calendar month.
+      <div>
+        <p className="m-eyebrow">Pricing</p>
+        <h2 id="pricing-heading" className="m-display m-h2 mt-5">Both plans include everything.</h2>
+        <p className="m-lede mt-5 max-w-sm text-[1.0625rem]">
+          You pay for conversations and seats. A conversation is a new customer thread in a calendar month.
         </p>
-        <dl className="mt-8 divide-y divide-[color:var(--m-line)] border-y border-[color:var(--m-line)]">
-          {PLANS.map((plan) => (
-            <div key={plan.tier} className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 py-5">
-              <dt className="text-[17px] font-medium text-[color:var(--m-ink)]">
-                {plan.name}
-                <span className="ml-3 font-normal tabular-nums text-[color:var(--m-ink-2)]">{plan.price} a month</span>
-              </dt>
-              <dd className="text-[15px] text-[color:var(--m-ink-2)]">{plan.limits.join(" · ")}</dd>
-            </div>
-          ))}
-        </dl>
+      </div>
+      <div className="grid gap-12 sm:grid-cols-2 sm:gap-8 lg:pt-12">
+        {PLANS.map((plan) => (
+          <div
+            key={plan.tier}
+            className={cn(
+              "border-t-2 pt-6",
+              plan.tier === "pro" ? "border-[color:var(--m-accent)]" : "border-[color:var(--m-ink)]",
+            )}
+          >
+            <p className="font-[family-name:var(--m-font-mono)] text-[12px] uppercase tracking-[0.08em] text-[color:var(--m-ink-2)]">
+              {plan.name}
+            </p>
+            <p className="mt-4 flex items-baseline gap-1.5">
+              <span className="m-display text-[clamp(3.25rem,5vw,4.25rem)] leading-none">{plan.price}</span>
+              <span className="text-[15px] text-[color:var(--m-ink-3)]">/month</span>
+            </p>
+            <ul className="mt-6 space-y-2 text-[15px] text-[color:var(--m-ink-2)]">
+              {plan.limits.map((limit) => (
+                <li key={limit}>{limit}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </div>
     </section>
   );

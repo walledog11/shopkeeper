@@ -55,6 +55,83 @@
   color: var(--m-on-dark);
 }
 
+/* Night: the hours customers write in. The hero sits under a sky that warms
+   toward the dawn below it; the closing call to action and the footer share one
+   deep navy. Tokens flip like a dark chapter. */
+.m-night {
+  --m-ink: var(--m-on-dark);
+  --m-ink-2: #cfcad8;
+  --m-ink-3: #a39eb4;
+  --m-line: rgba(255, 255, 255, 0.12);
+  --m-line-strong: rgba(255, 255, 255, 0.22);
+  --m-focus: var(--m-on-dark);
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, #090c1a 0%, #131733 55%, #241f45 100%);
+  color: var(--m-on-dark);
+}
+
+.m-night--deep {
+  background: #0d1124;
+}
+
+/* Two star fields: a faint dust and a sparse set of brighter stars that breathe. */
+.m-night-stars {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.6) 55%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.6) 55%, transparent 100%);
+}
+
+.m-night-stars::before,
+.m-night-stars::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.m-night-stars::before {
+  opacity: 0.35;
+  background-image:
+    radial-gradient(1px 1px at 23px 41px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 97px 113px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 211px 173px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 61px 229px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 331px 89px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 173px 311px, #fff 50%, transparent 51%);
+  background-size: 233px 241px, 283px 271px, 317px 293px, 367px 349px, 409px 383px, 457px 431px;
+}
+
+.m-night-stars::after {
+  opacity: 0.8;
+  background-image:
+    radial-gradient(circle at 140px 60px, rgba(255, 255, 255, 0.95) 0 1px, rgba(255, 255, 255, 0.25) 1.6px, transparent 3.5px),
+    radial-gradient(circle at 520px 210px, rgba(255, 255, 255, 0.9) 0 1px, rgba(255, 255, 255, 0.2) 1.5px, transparent 3px),
+    radial-gradient(circle at 330px 470px, rgba(255, 245, 230, 0.9) 0 1.2px, rgba(255, 245, 230, 0.2) 1.8px, transparent 3.5px),
+    radial-gradient(circle at 760px 330px, rgba(255, 255, 255, 0.85) 0 0.9px, rgba(255, 255, 255, 0.2) 1.4px, transparent 3px),
+    radial-gradient(circle at 1180px 120px, rgba(255, 255, 255, 0.9) 0 1px, rgba(255, 255, 255, 0.2) 1.5px, transparent 3px),
+    radial-gradient(circle at 1420px 520px, rgba(255, 245, 230, 0.85) 0 1.1px, rgba(255, 245, 230, 0.2) 1.7px, transparent 3.5px),
+    radial-gradient(circle at 960px 640px, rgba(255, 255, 255, 0.8) 0 0.9px, rgba(255, 255, 255, 0.2) 1.4px, transparent 3px),
+    radial-gradient(circle at 1530px 250px, rgba(255, 255, 255, 0.9) 0 1px, rgba(255, 255, 255, 0.2) 1.5px, transparent 3px);
+  /* Wide tiles of different sizes, so no star repeats within a screen. */
+  background-size:
+    1601px 1187px, 1709px 1259px, 1823px 1307px, 1931px 1361px,
+    1663px 1229px, 1777px 1283px, 1871px 1327px, 1997px 1399px;
+  animation: m-twinkle 7s ease-in-out infinite alternate;
+}
+
+@keyframes m-twinkle {
+  from { opacity: 0.45; }
+  to { opacity: 0.95; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-night-stars::after { animation: none; }
+}
+
 /* Display type: a warm serif at a light-regular weight. Headings pick a size
    (.m-h1/.m-h2); everything else about them lives here. */
 .m-display {
@@ -264,10 +341,18 @@ html:has(.m-page) {
 .m-waitlist-input::placeholder { color: var(--m-ink-3); }
 .m-waitlist-input:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 1px; }
 
+/* On the night sky. Blurred behind, so the stars don't show through the field. */
+.m-waitlist--dark .m-waitlist-fields { background: rgb(255 255 255 / 0.04); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.m-waitlist--dark .m-waitlist-error { color: #ffb4a4; }
+.m-waitlist--dark .m-waitlist-success > svg { color: #a6c9aa; }
+.m-waitlist--dark .m-waitlist-panel { background: rgb(255 255 255 / 0.04); }
+
 /* Phones: the field and the button as two full-width pills, not one box. */
 @media (max-width: 420px) {
   .m-waitlist-fields { flex-direction: column; align-items: stretch; gap: 10px; padding: 0; border: 0; border-radius: 0; background: none; }
+  .m-waitlist--dark .m-waitlist-fields { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .m-waitlist-fields > input { padding-inline: 1.25rem; border: 1px solid var(--m-line-strong); background: var(--m-bg); }
+  .m-waitlist--dark .m-waitlist-fields > input { background: rgb(255 255 255 / 0.06); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .m-waitlist-fields > input:focus-visible { outline-offset: 2px; }
   .m-waitlist-fields > button { width: 100%; }
 }

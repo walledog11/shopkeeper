@@ -235,8 +235,9 @@ Resumes with the first real merchant.
 - **Pilot installs wait** until the app is better and the waitlist has grown; the Shopify
   app's distribution choice stays open until then. (2026-11-28)
 - **The landing page shows only real things:** agent output quoted verbatim and labeled
-  as demo data, and the founder's own words. No invented customers, numbers or mocked
-  screens. (2026-11-28)
+  as demo data, shown in the surface it arrives in, and the founder's own words. No
+  invented customers, numbers or conversations. Real doesn't mean plain: it keeps the
+  night-to-dawn look. (2026-11-28)
 - **Flash sales and repricing stay.** They're how a merchant changes prices and runs a
   sale from their phone. Cutting code means cutting what makes the app slower, flakier
   or harder to use, never a capability a merchant would use. (2026-11-26)

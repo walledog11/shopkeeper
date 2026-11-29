@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { columnsClass, sectionClass } from "./section-layout";
 
 // The founder's own account, tidied but not rewritten. Unsigned until they
@@ -11,15 +12,31 @@ const paragraphs = [
 
 export function FounderNote() {
   return (
-    <div className="m-chapter m-chapter--alt">
-      <section id="why" aria-labelledby="why-heading" className={`${sectionClass} ${columnsClass}`}>
-        <h2 id="why-heading" className="m-display m-h2">Why I built it</h2>
-        <div className="max-w-[38rem] space-y-5 font-[family-name:var(--m-font-display)] text-[1.1875rem] leading-[1.65] text-[color:var(--m-ink)] sm:text-[1.25rem]">
-          {paragraphs.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
+    <section id="why" aria-labelledby="why-heading" className="relative isolate scroll-mt-16 overflow-hidden">
+      <Image
+        src="/atmosphere/footer-dawn.jpg"
+        alt=""
+        fill
+        sizes="100vw"
+        className="-z-20 object-cover object-[center_40%]"
+      />
+      {/* The night above fades into the morning sky. */}
+      <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-60 bg-gradient-to-b from-[#241f45] via-[#241f45]/35 to-transparent" />
+      <div className={`${sectionClass} ${columnsClass} items-start pt-64 sm:pt-72`}>
+        <div className="lg:sticky lg:top-24">
+          <h2 id="why-heading" className="m-eyebrow">Why I built it</h2>
+          <p className="m-display mt-6 max-w-[16ch] text-[clamp(2rem,3.6vw,3rem)] leading-[1.1]">
+            “A big part of my business was how I spoke to my customers.”
+          </p>
         </div>
-      </section>
-    </div>
+        <div className="rounded-[1.75rem] bg-[#fdfaf6]/90 p-7 shadow-[0_40px_90px_-50px_rgba(70,40,70,0.55)] ring-1 ring-black/[0.04] backdrop-blur-sm sm:p-10">
+          <div className="space-y-5 font-[family-name:var(--m-font-display)] text-[1.1875rem] leading-[1.65] text-[color:var(--m-ink)] sm:text-[1.25rem]">
+            {paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

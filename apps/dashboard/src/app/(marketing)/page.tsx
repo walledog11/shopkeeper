@@ -16,13 +16,11 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <main className="relative">
-      <Navbar />
+      <Navbar tone="dark" />
       <Hero />
       <FounderNote />
       <HowItWorks />
-      <div className="border-t border-[color:var(--m-line)]">
-        <Pricing />
-      </div>
+      <Pricing />
       <div className="border-t border-[color:var(--m-line)]">
         <Faq />
       </div>

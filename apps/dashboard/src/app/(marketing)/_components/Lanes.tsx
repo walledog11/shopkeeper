@@ -34,25 +34,25 @@ const lanes = [
   },
 ] as const;
 
-const dotClass = {
-  auto: "bg-[color:var(--m-good)]",
-  ask: "bg-[#b0690a]",
-  you: "bg-[color:var(--m-ink-2)]",
+const toneClass = {
+  auto: { label: "bg-[#e2efe6] text-[#21593a]", dot: "bg-[#2f7a4a]", rule: "border-[#2f7a4a]" },
+  ask: { label: "bg-[#fbebd6] text-[#84500a]", dot: "bg-[#b0690a]", rule: "border-[#b0690a]" },
+  you: { label: "bg-[#ebe9e6] text-[#3f3c38]", dot: "bg-[#57534e]", rule: "border-[#57534e]" },
 } as const;
 
 /** What it does alone, what waits for the merchant, and what it never does. */
 export function Lanes({ className }: { className?: string }) {
   return (
-    <div className={cn("grid gap-10 md:grid-cols-3 md:gap-8", className)}>
+    <div className={cn("grid gap-12 md:grid-cols-3 md:gap-8", className)}>
       {lanes.map((lane) => (
-        <div key={lane.tone}>
-          <h3 className="flex items-center gap-2.5 border-b border-[color:var(--m-ink)] pb-3 text-[15px] font-medium text-[color:var(--m-ink)]">
-            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dotClass[lane.tone])} />
+        <div key={lane.tone} className={cn("border-t-2 pt-5", toneClass[lane.tone].rule)}>
+          <h3 className={cn("inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium", toneClass[lane.tone].label)}>
+            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", toneClass[lane.tone].dot)} />
             {lane.title}
           </h3>
-          <ul className="divide-y divide-[color:var(--m-line)]">
+          <ul className="mt-3 divide-y divide-[color:var(--m-line)]">
             {lane.items.map((item) => (
-              <li key={item} className="py-3.5 text-[15px] leading-relaxed text-[color:var(--m-ink-2)]">
+              <li key={item} className="py-3.5 text-[15px] leading-relaxed text-[color:var(--m-ink)]">
                 {item}
               </li>
             ))}

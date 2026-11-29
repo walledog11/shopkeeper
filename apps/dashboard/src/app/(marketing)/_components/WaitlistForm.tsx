@@ -30,7 +30,7 @@ function failureMessage(cause: unknown) {
     : "We couldn’t connect. Please try again in a moment.";
 }
 
-export function WaitlistForm({ source }: { source: "hero" | "footer" }) {
+export function WaitlistForm({ source, dark = false }: { source: "hero" | "footer"; dark?: boolean }) {
   const id = useId();
   const busy = useRef(false);
   const storeHeading = useRef<HTMLParagraphElement>(null);
@@ -103,12 +103,14 @@ export function WaitlistForm({ source }: { source: "hero" | "footer" }) {
   const chipClass = cn(
     "inline-flex min-h-9 cursor-pointer items-center rounded-full border border-[color:var(--m-line-strong)] px-3.5 text-[14px] text-[color:var(--m-ink-2)] transition-colors",
     "hover:border-[color:var(--m-ink-3)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--m-focus)]",
-    "peer-checked:border-transparent peer-checked:bg-[color:var(--m-dark)] peer-checked:text-[color:var(--m-on-dark)]",
+    dark
+      ? "peer-checked:border-transparent peer-checked:bg-[color:var(--m-on-dark)] peer-checked:text-[color:var(--m-dark)]"
+      : "peer-checked:border-transparent peer-checked:bg-[color:var(--m-dark)] peer-checked:text-[color:var(--m-on-dark)]",
   );
   const labelClass = "mb-2 block text-[13px] font-medium text-[color:var(--m-ink)]";
 
   return (
-    <div className="m-waitlist">
+    <div className={cn("m-waitlist", dark && "m-waitlist--dark")}>
       <div role="status" aria-live="polite" aria-atomic="true">
         {step === "done" ? (
           <div className="m-waitlist-success">
@@ -140,7 +142,7 @@ export function WaitlistForm({ source }: { source: "hero" | "footer" }) {
             />
             <button
               type="submit"
-              className={marketingButtonClass({ size: "lg", variant: "primary" })}
+              className={marketingButtonClass({ size: "lg", variant: dark ? "light" : "primary" })}
               disabled={saving}
             >
               {saving ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-label="Sending" /> : PRIMARY_CTA_LABEL}
@@ -216,7 +218,7 @@ export function WaitlistForm({ source }: { source: "hero" | "footer" }) {
           <div className="mt-6 flex items-center gap-2">
             <button
               type="submit"
-              className={marketingButtonClass({ variant: "primary" })}
+              className={marketingButtonClass({ variant: dark ? "light" : "primary" })}
               disabled={saving}
             >
               {saving ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-label="Sending" /> : "Send"}
@@ -225,7 +227,7 @@ export function WaitlistForm({ source }: { source: "hero" | "footer" }) {
               type="button"
               onClick={() => setStep("done")}
               disabled={saving}
-              className={marketingButtonClass({ variant: "outline" })}
+              className={marketingButtonClass({ variant: dark ? "ghost" : "outline" })}
             >
               Skip
             </button>
