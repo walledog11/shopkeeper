@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { CircleAlert, Download, FileCheck2, LockKeyhole, MessageSquareWarning, ScrollText, Store } from "lucide-react";
+import { cn } from "@/lib/ui/cn";
 import { CTA as Cta } from "../../_components/CTA";
 import { Footer } from "../../_components/Footer";
-import { Lanes } from "../../_components/Lanes";
+import { SettingsPreview } from "../../_components/Limits";
 import { Navbar } from "../../_components/Navbar";
-import { SettingsPreview } from "../../_components/SettingsPreview";
 
 const title = "Security — Shopkeeper";
 const description =
@@ -22,6 +22,40 @@ export const metadata: Metadata = {
   openGraph: { type: "website", url: "/product/security", siteName: "Shopkeeper", title, description, images: [previewImage] },
   twitter: { card: "summary_large_image", title, description, images: [previewImage] },
 };
+
+// The lanes are `decideAutonomy` in the default tier; "Never" is
+// the compensation caps (`compensation_over_cap`), the claimed-approval
+// escalation (`forwarded_prompt_injection`) and approval binding to the exact
+// proposal (agent-runtime "Approval binding").
+const lanes = [
+  {
+    tone: "auto",
+    title: "On its own",
+    items: [
+      "Looks up orders, tracking and stock",
+      "Answers from your policies and pages",
+      "Asks a customer which order, for a photo, or for the email or zip on an order",
+    ],
+  },
+  {
+    tone: "ask",
+    title: "Only with your yes",
+    items: [
+      "Changes an order or its shipping address",
+      "Cancels or refunds an order",
+      "Opens a return or an exchange, or sends a gift card",
+    ],
+  },
+  {
+    tone: "you",
+    title: "Never",
+    items: [
+      "Goes over your refund limits, even with your approval",
+      "Takes a customer’s word that you already approved something",
+      "Runs anything other than what you approved",
+    ],
+  },
+] as const;
 
 interface Point {
   Icon: LucideIcon;
@@ -103,7 +137,23 @@ export default function SecurityPage() {
         <p className="m-lede mt-5 max-w-2xl text-[1.125rem]">
           This is the default. You can also have it show you every reply before it goes out.
         </p>
-        <Lanes className="mt-12" />
+        <div className="m-lanes mt-12">
+          {lanes.map((lane) => (
+            <div key={lane.tone} className={cn("m-lane", `is-${lane.tone}`)}>
+              <div className="m-lane-head">
+                <h3 className="m-lane-title">
+                  <span aria-hidden className="m-lane-dot" />
+                  {lane.title}
+                </h3>
+              </div>
+              <ul className="m-rules">
+                {lane.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       </section>
 
       <div className="m-chapter m-chapter--alt">

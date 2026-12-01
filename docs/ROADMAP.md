@@ -7,7 +7,7 @@ Technical contracts and settled engineering decisions live with the code they go
 ([agent-runtime](agent-runtime.md), [runbook](production/runbook.md),
 [transport plan](socialapi-transport-plan.md)), not here.
 
-Last updated: 2026-11-28.
+Last updated: 2026-12-01.
 
 ## Next — make the core loop demo-proof
 
@@ -17,37 +17,37 @@ merchant's own thread and reports success, and order questions get a dashboard l
 instead of an answer. Every item is checked by using the app, with screenshots or agent
 transcripts in the PR.
 
-1. **Text JOIN to get on the waitlist.** The landing page's call to action becomes the
-   iMessage line: a sender with no workspace who texts JOIN gets a fixed three-question
-   script (store link, where customers message, messages a week) saved as a waitlist
-   entry, and the founder can continue the thread. Closes when a new number texts JOIN,
-   the entry appears, and the hero shows the number.
-2. **The demo store carries out the agent's writes.** Every Shopify write goes through
+1. **The demo store carries out the agent's writes.** Every Shopify write goes through
    `postGraphql`, which the simulator (`handleShopifySimulatorRest`) answers with 404, so
    refunds, sales and every other write fail on the demo store, and a failed refund quote
-   crashes the ticket's plan. Closes when `simulate:refund` and each write in item 6
+   crashes the ticket's plan. Closes when `simulate:refund` and each write in item 5
    succeed on the demo store, and a failed quote leaves the ticket a plan that says so.
-   Then the founder records a real approval on a phone for the landing page hero.
-3. **Closing a ticket from operator chat closes that ticket.** `update_thread_status`
+   Then the founder records a real approval on a phone for outreach.
+2. **Closing a ticket from operator chat closes that ticket.** `update_thread_status`
    takes no ticket ID, so in operator mode it closed the operator thread while the agent
    said it had closed the customer's. Closes when it must name the ticket, can't touch the
    operator thread, and the reply claims only what changed.
-4. **Order answers by text.** "Which orders are ready to ship?" got a dashboard link and
+3. **Order answers by text.** "Which orders are ready to ship?" got a dashboard link and
    "orders and revenue this week?" got "no tool". Add operator reads for orders by state
    and a sales summary for a period; never answer by navigating. Closes when both
    questions get the list and the numbers over iMessage.
-5. **Texted writes wait for yes** (decision below). A sale, price change, refund or
+4. **Texted writes wait for yes** (decision below). A sale, price change, refund or
    cancellation asked for by text shows the exact change (amount, products, end time and
    time zone) and runs only on yes. After a failed money write it reports and stops: no
    second refund tool, no offer to retry. A draft can't promise an action that failed.
-   Closes when each case runs that way in item 6.
-6. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
+   Closes when each case runs that way in item 5.
+5. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
    demo store (the ten from 2026-11-28 plus a close and a refund approval), run before
-   every agent-path PR. Closes when it runs green and reproduces items 2–5.
-7. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
+   every agent-path PR. Closes when it runs green and reproduces items 1–4.
+6. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
    token limit; the dashboard panel didn't reproduce it. Build a local iMessage harness
    (signed webhook in, captured replies out) and replay the founder's exact text. Closes
    when that text gets one answer.
+7. **Text JOIN to get on the waitlist.** A sender with no workspace who texts JOIN to the
+   iMessage line gets a fixed script (email, store link, where customers message,
+   messages a week) saved as a waitlist entry, and the founder can continue the thread.
+   The number goes in outreach; the landing page stays as it is (decision below). Closes
+   when a new number texts JOIN and the entry appears.
 8. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
    card, settings), from the founder's issue list. The cloud environment needs a Clerk
    dev instance for the dashboard to hydrate there. Closes when each job works on a phone.
@@ -234,10 +234,8 @@ Resumes with the first real merchant.
   merchant asks for by text shows the exact change and runs only on their yes. (2026-11-28)
 - **Pilot installs wait** until the app is better and the waitlist has grown; the Shopify
   app's distribution choice stays open until then. (2026-11-28)
-- **The landing page shows only real things:** agent output quoted verbatim and labeled
-  as demo data, shown in the surface it arrives in, and the founder's own words. No
-  invented customers, numbers or conversations. Real doesn't mean plain: it keeps the
-  night-to-dawn look. (2026-11-28)
+- **The landing page stays as it is.** Two rebuilds in PR #284 read worse than the live
+  page, so neither shipped. Don't redesign it unless the founder asks. (2026-12-01)
 - **Flash sales and repricing stay.** They're how a merchant changes prices and runs a
   sale from their phone. Cutting code means cutting what makes the app slower, flakier
   or harder to use, never a capability a merchant would use. (2026-11-26)

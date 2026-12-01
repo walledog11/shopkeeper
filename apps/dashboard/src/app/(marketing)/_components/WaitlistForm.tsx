@@ -30,7 +30,15 @@ function failureMessage(cause: unknown) {
     : "We couldn’t connect. Please try again in a moment.";
 }
 
-export function WaitlistForm({ source, dark = false }: { source: "hero" | "footer"; dark?: boolean }) {
+export function WaitlistForm({
+  source,
+  dark = false,
+  align = "start",
+}: {
+  source: "hero" | "footer";
+  dark?: boolean;
+  align?: "start" | "center";
+}) {
   const id = useId();
   const busy = useRef(false);
   const storeHeading = useRef<HTMLParagraphElement>(null);
@@ -110,7 +118,7 @@ export function WaitlistForm({ source, dark = false }: { source: "hero" | "foote
   const labelClass = "mb-2 block text-[13px] font-medium text-[color:var(--m-ink)]";
 
   return (
-    <div className={cn("m-waitlist", dark && "m-waitlist--dark")}>
+    <div className={cn("m-waitlist", dark && "m-waitlist--dark", align === "center" && "m-waitlist--center")}>
       <div role="status" aria-live="polite" aria-atomic="true">
         {step === "done" ? (
           <div className="m-waitlist-success">

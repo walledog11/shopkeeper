@@ -1,42 +1,54 @@
+import { Check } from "lucide-react";
 import { PLANS } from "@/lib/billing/plans";
-import { cn } from "@/lib/ui/cn";
-import { columnsClass, sectionClass } from "./section-layout";
+import { CONTACT_EMAIL, PRIMARY_CTA_LABEL } from "@/lib/brand";
+import { ButtonLink } from "./ButtonLink";
 
 // Every plan runs the whole product: `PLANS` sells conversations and seats only.
 // Do not add a feature bullet here (decision 2026-08-19, `c558c788`).
 export function Pricing() {
   return (
-    <section id="pricing" aria-labelledby="pricing-heading" className={`${sectionClass} ${columnsClass}`}>
-      <div>
-        <p className="m-eyebrow">Pricing</p>
-        <h2 id="pricing-heading" className="m-display m-h2 mt-5">Both plans include everything.</h2>
-        <p className="m-lede mt-5 max-w-sm text-[1.0625rem]">
-          You pay for conversations and seats. A conversation is a new customer thread in a calendar month.
-        </p>
+    <section id="pricing" aria-labelledby="pricing-heading" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28">
+      <div className="max-w-2xl">
+        <h2 id="pricing-heading" className="m-display m-h2">Every plan includes everything.</h2>
+        <p className="m-lede mt-5 text-[1.125rem]">You pay for conversations and seats, and nothing else.</p>
       </div>
-      <div className="grid gap-12 sm:grid-cols-2 sm:gap-8 lg:pt-12">
+
+      <div className="mt-14 grid gap-4 md:grid-cols-3">
         {PLANS.map((plan) => (
-          <div
-            key={plan.tier}
-            className={cn(
-              "border-t-2 pt-6",
-              plan.tier === "pro" ? "border-[color:var(--m-accent)]" : "border-[color:var(--m-ink)]",
-            )}
-          >
-            <p className="font-[family-name:var(--m-font-mono)] text-[12px] uppercase tracking-[0.08em] text-[color:var(--m-ink-2)]">
-              {plan.name}
+          <div key={plan.tier} className="m-plan">
+            <p className="text-[15px] font-medium text-[color:var(--m-ink)]">{plan.name}</p>
+            <p className="mt-6 flex items-baseline gap-1.5">
+              <span className="m-display text-[3.25rem] leading-none">{plan.price}</span>
+              <span className="text-[14px] text-[color:var(--m-ink-3)]">/month</span>
             </p>
-            <p className="mt-4 flex items-baseline gap-1.5">
-              <span className="m-display text-[clamp(3.25rem,5vw,4.25rem)] leading-none">{plan.price}</span>
-              <span className="text-[15px] text-[color:var(--m-ink-3)]">/month</span>
-            </p>
-            <ul className="mt-6 space-y-2 text-[15px] text-[color:var(--m-ink-2)]">
+            <ul className="mt-8 flex flex-col gap-3 text-[15px] text-[color:var(--m-ink)]">
               {plan.limits.map((limit) => (
-                <li key={limit}>{limit}</li>
+                <li key={limit} className="flex items-center gap-2.5">
+                  <Check aria-hidden className="size-4 shrink-0 text-[color:var(--m-good)]" strokeWidth={2.25} />
+                  {limit}
+                </li>
               ))}
             </ul>
+            <div className="mt-auto pt-10">
+              <ButtonLink href="/#waitlist" variant={plan.tier === "pro" ? "primary" : "outline"} className="w-full">
+                {PRIMARY_CTA_LABEL}
+              </ButtonLink>
+            </div>
           </div>
         ))}
+
+        <div className="m-plan">
+          <p className="text-[15px] font-medium text-[color:var(--m-ink)]">Custom</p>
+          <p className="m-display mt-6 text-[3.25rem] leading-none">Let’s talk</p>
+          <p className="mt-8 text-[15px] leading-relaxed text-[color:var(--m-ink-2)]">
+            For larger teams, or more than one store.
+          </p>
+          <div className="mt-auto pt-10">
+            <ButtonLink href={`mailto:${CONTACT_EMAIL}`} variant="outline" className="w-full">
+              Contact sales
+            </ButtonLink>
+          </div>
+        </div>
       </div>
     </section>
   );
