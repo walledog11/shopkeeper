@@ -23,10 +23,12 @@ transcripts in the PR.
    crashes the ticket's plan. Closes when `simulate:refund` and each write in item 5
    succeed on the demo store, and a failed quote leaves the ticket a plan that says so.
    Then the founder records a real approval on a phone for outreach.
-2. **Closing a ticket from operator chat closes that ticket.** `update_thread_status`
-   takes no ticket ID, so in operator mode it closed the operator thread while the agent
-   said it had closed the customer's. Closes when it must name the ticket, can't touch the
-   operator thread, and the reply claims only what changed.
+2. **Closing a ticket from operator chat closes that ticket.** Operator mode no longer
+   offers `update_thread_status` or `update_thread_tag`: they act on the thread the agent
+   runs in, so "close her ticket" closed the merchant's own chat and the agent said the
+   customer's was closed. It now says it can't close tickets. Left: a `close_ticket`
+   operator tool that takes the ticket ID and returns a receipt. Closes when "close her
+   ticket" closes that ticket and the reply claims only what changed.
 3. **Order answers by text.** "Which orders are ready to ship?" got a dashboard link and
    "orders and revenue this week?" got "no tool". Add operator reads for orders by state
    and a sales summary for a period; never answer by navigating. Closes when both

@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe("runAgent tool execution", () => {
-  it("hides support-only question, escalation, reply, and note tools in operator mode", async () => {
+  it("hides support-only question, escalation, reply, note, and thread tools in operator mode", async () => {
     mockCreate.mockResolvedValueOnce(endTurn("Ready."));
     const ctx = makeCtx({
       recentMessages: [
@@ -164,6 +164,10 @@ describe("runAgent tool execution", () => {
     expect(names).not.toContain("send_reply");
     expect(names).not.toContain("add_internal_note");
     expect(names).not.toContain("send_email");
+    // They act on this thread, the merchant's own chat: "close her ticket" closed
+    // the merchant's conversation and the agent said the customer's was closed.
+    expect(names).not.toContain("update_thread_status");
+    expect(names).not.toContain("update_thread_tag");
     const messages = mockCreate.mock.calls[0]?.[0].messages;
     expect(messages[0].content.at(-1)).toEqual({ type: "text", text: "What needs attention?" });
     expect(messages[0].content[0].text).toContain('"status":"cancelled"');
