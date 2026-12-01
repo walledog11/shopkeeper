@@ -55,6 +55,7 @@ const PLAN_VALIDATION_ISSUE_CODES = valuesOf<PlanValidationIssueCode>({
   multiple_customer_messages: true,
   unbound_reply_placeholder: true,
   unnamed_line_item_target: true,
+  quote_refused: true,
 })
 const CLASSIFIER_ALIGNMENT_STATES = valuesOf<ClassifierAlignmentState>({
   aligned: true, missing: true, unaligned: true, not_applicable: true,

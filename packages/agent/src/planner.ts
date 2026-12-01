@@ -44,6 +44,8 @@ import {
 import { quotePartialRefundForApproval } from "./shopify/partial-refunds.js";
 import { quoteFullRefundForApproval } from "./shopify/refunds.js";
 import { quoteCancellationForApproval } from "./shopify/order-cancellation.js";
+import { isShopifyRefusal } from "./shopify/client.js";
+import { ShopifyInputError } from "./shopify/validation.js";
 import { enforceSpendCap } from "./spend.js";
 import {
   parseToolInput,
@@ -137,6 +139,8 @@ interface BoundApprovalFacts {
   rawToolCalls: AgentPlan["rawToolCalls"];
   /** Line-item writes whose target Shopify does not show, so nothing true names it. */
   unnamedTargetIds: Set<string>;
+  /** Refunds and cancellations Shopify refused to price, so no amount can be approved. */
+  refusedQuoteIds: Set<string>;
 }
 
 // Only the runtime names a target, so a value the model wrote is dropped
@@ -157,6 +161,7 @@ async function bindProviderApprovalFacts(
 ): Promise<BoundApprovalFacts> {
   const shopify = ctx.shopify;
   const unnamedTargetIds = new Set<string>();
+  const refusedQuoteIds = new Set<string>();
   const bound = await Promise.all(rawToolCalls.map(async (authored) => {
     const call = withoutAuthoredLineItems(authored);
     if (!shopify) return call;
@@ -183,14 +188,28 @@ async function bindProviderApprovalFacts(
       if (error instanceof ToolInputValidationError) return call;
       throw error;
     }
-    if (call.name === "create_refund") {
-      return { ...call, input: await quoteFullRefundForApproval(parsed as CreateRefundInput, shopify) };
-    }
-    if (call.name === "cancel_order") {
-      return { ...call, input: await quoteCancellationForApproval(parsed as CancelOrderInput, shopify) };
-    }
-    if (call.name === "create_partial_refund") {
-      return { ...call, input: await quotePartialRefundForApproval(parsed as CreatePartialRefundInput, shopify) };
+    try {
+      if (call.name === "create_refund") {
+        return { ...call, input: await quoteFullRefundForApproval(parsed as CreateRefundInput, shopify) };
+      }
+      if (call.name === "cancel_order") {
+        return { ...call, input: await quoteCancellationForApproval(parsed as CancelOrderInput, shopify) };
+      }
+      if (call.name === "create_partial_refund") {
+        return { ...call, input: await quotePartialRefundForApproval(parsed as CreatePartialRefundInput, shopify) };
+      }
+    } catch (error) {
+      // Shopify's answer rules the step out: the order can't be priced as it
+      // stands, or Shopify refused the request itself. Planning again gets the
+      // same answer, so the plan is kept for the merchant, unable to run. A
+      // failure Shopify might not repeat still fails the attempt, which retries.
+      if (!(error instanceof ShopifyInputError) && !isShopifyRefusal(error)) throw error;
+      logger.warn(
+        { orgId: ctx.orgId, threadId: ctx.thread.id, tool: call.name, err: error instanceof Error ? error.message : String(error) },
+        "[planner] Shopify refused to price a write; the plan can't be approved",
+      );
+      refusedQuoteIds.add(call.id);
+      return call;
     }
     const lineItems = call.name === "create_return"
       ? await returnApprovalLineItems(parsed as CreateReturnInput, shopify)
@@ -203,7 +222,7 @@ async function bindProviderApprovalFacts(
     }
     return { ...call, input: { ...(parsed as Record<string, unknown>), approval_line_items: lineItems } };
   }));
-  return { rawToolCalls: bound, unnamedTargetIds };
+  return { rawToolCalls: bound, unnamedTargetIds, refusedQuoteIds };
 }
 
 
@@ -495,7 +514,7 @@ export async function planAgent(
   // write targets. Execution quotes again and refuses a changed amount before
   // dispatch.
   const bound = await bindProviderApprovalFacts(ctx, loop.rawToolCalls);
-  const { unnamedTargetIds } = bound;
+  const { unnamedTargetIds, refusedQuoteIds } = bound;
   const authoredValidation = validatePlan({
     ctx,
     instruction,
@@ -503,6 +522,7 @@ export async function planAgent(
     readResults: Object.fromEntries(loop.readResults),
     singleCustomerMessage: true,
     unnamedTargetIds,
+    refusedQuoteIds,
   });
   let validation = authoredValidation;
   let rawToolCalls = await bindStoreAnswers(ctx.orgId, bound.rawToolCalls);
@@ -573,6 +593,7 @@ export async function planAgent(
         readResults: Object.fromEntries(loop.readResults),
         singleCustomerMessage: true,
         unnamedTargetIds,
+        refusedQuoteIds,
       });
     }
   }

@@ -40,6 +40,8 @@ export function validatePlan(params: {
    * card would show only IDs, and a wrong line reads exactly like the right one.
    */
   unnamedTargetIds?: ReadonlySet<string>;
+  /** Refunds and cancellations Shopify refused to price, so the card has no amount to approve. */
+  refusedQuoteIds?: ReadonlySet<string>;
 }): PlanValidation {
   const { ctx, rawToolCalls, readResults } = params;
   const issues: PlanValidationIssue[] = [];
@@ -88,6 +90,7 @@ export function validatePlan(params: {
 
   for (const toolCall of rawToolCalls) {
     if (params.unnamedTargetIds?.has(toolCall.id)) issues.push(issue("unnamed_line_item_target", toolCall));
+    if (params.refusedQuoteIds?.has(toolCall.id)) issues.push(issue("quote_refused", toolCall));
   }
 
   const hasAction = rawToolCalls.some((toolCall) => TOOL_CATEGORIES[toolCall.name] === "action");

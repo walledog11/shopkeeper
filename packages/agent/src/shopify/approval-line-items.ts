@@ -4,7 +4,7 @@ import type {
   CreateReturnInput,
   EditShopifyOrderInput,
 } from "../tools/registry/types.js";
-import { shopifyGraphql, type ShopifyContext } from "./client.js";
+import { isShopifyRefusal, shopifyGraphql, type ShopifyContext } from "./client.js";
 import { VARIANT_PRICES_QUERY, variantDisplayName } from "./exchanges.js";
 import { fetchShopifyOrder } from "./order-reads.js";
 import {
@@ -48,9 +48,10 @@ async function resolve(lookup: () => Promise<ApprovalLineItem[] | null>): Promis
   try {
     return await lookup();
   } catch (error) {
-    // An ID the write would refuse as malformed names nothing. A provider error
-    // is not an answer about the target, so it propagates.
-    if (error instanceof ShopifyInputError) return null;
+    // An ID the write would refuse as malformed names nothing, and neither does
+    // a lookup Shopify refuses. A failure Shopify might not repeat is not an
+    // answer about the target, so it propagates and the plan is retried.
+    if (error instanceof ShopifyInputError || isShopifyRefusal(error)) return null;
     throw error;
   }
 }
