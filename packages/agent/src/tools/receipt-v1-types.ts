@@ -270,6 +270,7 @@ export interface ReceiptFactsByToolV1 {
   update_thread_status: ThreadStatusReceiptFactsV1;
   update_thread_tag: ThreadTagReceiptFactsV1;
   mark_ticket_spam: TicketSpamReceiptFactsV1;
+  close_ticket: ThreadStatusReceiptFactsV1;
   send_reply: CommunicationReceiptFactsV1;
   send_email: CommunicationReceiptFactsV1;
   send_ticket_reply: CommunicationReceiptFactsV1;

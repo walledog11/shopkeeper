@@ -12,40 +12,33 @@ Last updated: 2026-12-01.
 ## Next — make the core loop demo-proof
 
 In order. Running the real agent against the demo store (2026-11-28) showed what a
-merchant hits first: "close her ticket" closed the merchant's own thread and reported
-success, order questions got a dashboard link instead of an answer, and a texted sale ran
-without asking. Every item is checked by using the app, with screenshots or agent
-transcripts in the PR.
+merchant hits first: order questions got a dashboard link instead of an answer, and a
+texted sale ran without asking. Every item is checked by using the app, with screenshots
+or agent transcripts in the PR.
 
-1. **Closing a ticket from operator chat closes that ticket.** Operator mode no longer
-   offers `update_thread_status` or `update_thread_tag`: they act on the thread the agent
-   runs in, so "close her ticket" closed the merchant's own chat and the agent said the
-   customer's was closed. It now says it can't close tickets. Left: a `close_ticket`
-   operator tool that takes the ticket ID and returns a receipt. Closes when "close her
-   ticket" closes that ticket and the reply claims only what changed.
-2. **Order answers by text.** "Which orders are ready to ship?" got a dashboard link and
+1. **Order answers by text.** "Which orders are ready to ship?" got a dashboard link and
    "orders and revenue this week?" got "no tool". Add operator reads for orders by state
    and a sales summary for a period; never answer by navigating. Closes when both
    questions get the list and the numbers over iMessage.
-3. **Texted writes wait for yes** (decision below). A sale, price change, refund or
+2. **Texted writes wait for yes** (decision below). A sale, price change, refund or
    cancellation asked for by text shows the exact change (amount, products, end time and
    time zone) and runs only on yes. A sale ends when the merchant says: it now ends a whole
    number of hours from now, so "Sunday at midnight" ended at 00:13. After a failed money
    write it reports and stops: no second refund tool, no offer to retry. A draft can't
-   promise an action that failed. Closes when each case runs that way in item 4.
-4. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
+   promise an action that failed. Closes when each case runs that way in item 3.
+3. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
    demo store (the ten from 2026-11-28 plus a close and a refund approval), run before
-   every agent-path PR. Closes when it runs green and reproduces items 1–3.
-5. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
+   every agent-path PR. Closes when it runs green and reproduces items 1–2.
+4. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
    token limit; the dashboard panel didn't reproduce it. Build a local iMessage harness
    (signed webhook in, captured replies out) and replay the founder's exact text. Closes
    when that text gets one answer.
-6. **Text JOIN to get on the waitlist.** A sender with no workspace who texts JOIN to the
+5. **Text JOIN to get on the waitlist.** A sender with no workspace who texts JOIN to the
    iMessage line gets a fixed script (email, store link, where customers message,
    messages a week) saved as a waitlist entry, and the founder can continue the thread.
    The number goes in outreach; the landing page stays as it is (decision below). Closes
    when a new number texts JOIN and the entry appears.
-7. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
+6. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
    card, settings), from the founder's issue list. The cloud environment needs a Clerk
    dev instance for the dashboard to hydrate there. Closes when each job works on a phone.
 
@@ -126,6 +119,11 @@ Resumes with the first real merchant.
 
 ## Later
 
+- **Reply and close in one approval.** "Tell Maya … and close her ticket" drafts the reply,
+  and the merchant says "close it" after approving. A draft request has no typed
+  close-after-reply, and the support planner didn't add the close from the words "then
+  close the ticket" (2026-12-01), so `close_ticket` refuses a ticket drafted on in the
+  same turn rather than discard the draft.
 - **After the demo-proof loop:** cut the remaining compatibility paths (the trusted tier
   and its auto-execute path, the daily refund total, blocking custom items, numeric
   timezone offsets, the old-login Instagram branch; move the dev workspace off Trusted

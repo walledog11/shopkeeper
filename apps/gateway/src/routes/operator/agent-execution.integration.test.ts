@@ -91,6 +91,7 @@ describe('executeFreeFormInstruction', () => {
     expect(Object.keys(moduleTools).sort()).toEqual([
       'answer_operator_question',
       'approve_pending_plan',
+      'close_ticket',
       'create_flash_sale',
       'draft_email',
       'draft_ticket_reply',
