@@ -97,13 +97,18 @@ export interface RunAgentOptions extends RunAgentPolicyOptions {
 // (its draft_ticket_reply and draft_email module tools), never by sending. It
 // talks to the merchant directly, so it asks them in its reply: ask_operator and
 // escalate_to_human hand a ticket to the merchant, and in their own chat that
-// reported the agent's question as an escalation no answer could resolve.
+// reported the agent's question as an escalation no answer could resolve. The
+// thread tools act on the thread the agent runs in, which here is the merchant's
+// own chat: asked to close a customer's ticket, update_thread_status closed the
+// merchant's conversation and the agent reported the ticket closed.
 const OPERATOR_HIDDEN_TOOL_NAMES = new Set([
   "ask_operator",
   "escalate_to_human",
   "send_reply",
   "send_email",
   "add_internal_note",
+  "update_thread_status",
+  "update_thread_tag",
 ]);
 
 export async function runAgent(

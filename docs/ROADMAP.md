@@ -7,33 +7,52 @@ Technical contracts and settled engineering decisions live with the code they go
 ([agent-runtime](agent-runtime.md), [runbook](production/runbook.md),
 [transport plan](socialapi-transport-plan.md)), not here.
 
-Last updated: 2026-11-27.
+Last updated: 2026-12-01.
 
-## Next — make the app ready to use
+## Next — make the core loop demo-proof
 
-In order. Using the app showed it isn't ready for a merchant: requests that end without
-an answer, a setup that asks for chores before showing the agent, settings a first-time
-owner can't judge, and no way to hear the agent's voice before a customer does. Every
-item is checked by using the app in a browser, with screenshots in the PR.
+In order. Running the real agent against the demo store (2026-11-28) showed what a
+merchant hits first: every Shopify write fails there, "close her ticket" closes the
+merchant's own thread and reports success, and order questions get a dashboard link
+instead of an answer. Every item is checked by using the app, with screenshots or agent
+transcripts in the PR.
 
-1. **Cut the remaining compatibility paths.** The old stored formats are gone. Left: the
-   trusted tier with its auto-execute path, the daily refund total, blocking custom items
-   and numeric timezone offsets, which the core still reads from stored settings
-   (production holds none of them apart from the dev workspace's Trusted level, so move
-   it off Trusted first), and the old-login Instagram branch once that connection is
-   disconnected. Closes when they are deleted and the full loop still runs.
-2. **Voice practice on real replies.** The Voice page asks one customer question at a time
-   with two replies to pick from, and each pick sets one voice choice. Closes when a
-   merchant sets the voice by picking replies, and the next real draft matches it.
-3. **Practice questions from the merchant's own store.** Setup's voice step and the Voice
-   page's practice answer made-up customers. Draw them from the store's real recent
-   messages, or from its products and policies when no channel is connected. Closes when
-   a fresh install's first real message gets a draft the merchant approves, with no store
-   domain typed and no forwarding set up.
-4. **A calmer app.** Settings are four plain sections. Left: one place per job (Home
-   stops duplicating the inbox), one request per page instead of 4–10, and a phone-first
-   pass over every other screen, text and email the merchant gets. Closes when a
-   first-time owner can do each job from one obvious place, on a phone.
+1. **The demo store carries out the agent's writes.** Every Shopify write goes through
+   `postGraphql`, which the simulator (`handleShopifySimulatorRest`) answers with 404, so
+   refunds, sales and every other write fail on the demo store, and a failed refund quote
+   crashes the ticket's plan. Closes when `simulate:refund` and each write in item 5
+   succeed on the demo store, and a failed quote leaves the ticket a plan that says so.
+   Then the founder records a real approval on a phone for outreach.
+2. **Closing a ticket from operator chat closes that ticket.** Operator mode no longer
+   offers `update_thread_status` or `update_thread_tag`: they act on the thread the agent
+   runs in, so "close her ticket" closed the merchant's own chat and the agent said the
+   customer's was closed. It now says it can't close tickets. Left: a `close_ticket`
+   operator tool that takes the ticket ID and returns a receipt. Closes when "close her
+   ticket" closes that ticket and the reply claims only what changed.
+3. **Order answers by text.** "Which orders are ready to ship?" got a dashboard link and
+   "orders and revenue this week?" got "no tool". Add operator reads for orders by state
+   and a sales summary for a period; never answer by navigating. Closes when both
+   questions get the list and the numbers over iMessage.
+4. **Texted writes wait for yes** (decision below). A sale, price change, refund or
+   cancellation asked for by text shows the exact change (amount, products, end time and
+   time zone) and runs only on yes. After a failed money write it reports and stops: no
+   second refund tool, no offer to retry. A draft can't promise an action that failed.
+   Closes when each case runs that way in item 5.
+5. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
+   demo store (the ten from 2026-11-28 plus a close and a refund approval), run before
+   every agent-path PR. Closes when it runs green and reproduces items 1–4.
+6. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
+   token limit; the dashboard panel didn't reproduce it. Build a local iMessage harness
+   (signed webhook in, captured replies out) and replay the founder's exact text. Closes
+   when that text gets one answer.
+7. **Text JOIN to get on the waitlist.** A sender with no workspace who texts JOIN to the
+   iMessage line gets a fixed script (email, store link, where customers message,
+   messages a week) saved as a waitlist entry, and the founder can continue the thread.
+   The number goes in outreach; the landing page stays as it is (decision below). Closes
+   when a new number texts JOIN and the entry appears.
+8. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
+   card, settings), from the founder's issue list. The cloud environment needs a Clerk
+   dev instance for the dashboard to hydrate there. Closes when each job works on a phone.
 
 Alongside, on a deadline: **expiring Shopify offline tokens, before 2027-01-01** (built;
 runbook *Shopify access tokens*). Closes when the gateway holds `SHOPIFY_CLIENT_ID` and
@@ -112,6 +131,11 @@ Resumes with the first real merchant.
 
 ## Later
 
+- **After the demo-proof loop:** cut the remaining compatibility paths (the trusted tier
+  and its auto-execute path, the daily refund total, blocking custom items, numeric
+  timezone offsets, the old-login Instagram branch; move the dev workspace off Trusted
+  first); voice practice that sets the voice from picked replies; practice questions drawn
+  from the store's real messages; one place per job and one request per page.
 - **SocialAPI hardening** (S1–S6 in [the transport plan](socialapi-transport-plan.md)):
   `dm.sent` correlation (a reply typed in the Instagram app never reaches the thread),
   missed-delivery recovery, account health probing, failed-connect compensation, a
@@ -208,6 +232,12 @@ Resumes with the first real merchant.
 
 ## Decisions on record
 
+- **Texted writes wait for yes.** A sale, price change, refund or cancellation the
+  merchant asks for by text shows the exact change and runs only on their yes. (2026-11-28)
+- **Pilot installs wait** until the app is better and the waitlist has grown; the Shopify
+  app's distribution choice stays open until then. (2026-11-28)
+- **The landing page stays as it is.** Two rebuilds in PR #284 read worse than the live
+  page, so neither shipped. Don't redesign it unless the founder asks. (2026-12-01)
 - **Flash sales and repricing stay.** They're how a merchant changes prices and runs a
   sale from their phone. Cutting code means cutting what makes the app slower, flakier
   or harder to use, never a capability a merchant would use. (2026-11-26)
