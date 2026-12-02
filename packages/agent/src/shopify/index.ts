@@ -1,6 +1,7 @@
 export {
   SHOPIFY_API_VERSION,
   ShopifyRequestError,
+  formatShopifyToolError,
   formatUserErrors,
   isShopifyRefusal,
   shopifyGraphql,
@@ -89,6 +90,7 @@ export { calculateShopifyRefund } from "./refund-calculation.js";
 export {
   exchangeApprovalLineItems,
   orderEditApprovalLineItems,
+  orderLineItemName,
   returnApprovalLineItems,
 } from "./approval-line-items.js";
 export {

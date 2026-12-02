@@ -11,34 +11,30 @@ Last updated: 2026-12-01.
 
 ## Next — make the core loop demo-proof
 
-In order. Running the real agent against the demo store (2026-11-28) showed what a
-merchant hits first: order questions got a dashboard link instead of an answer, and a
-texted sale ran without asking. Every item is checked by using the app, with screenshots
-or agent transcripts in the PR.
+In order. Every item is checked by using the app, with screenshots or agent transcripts
+in the PR.
 
-1. **Order answers by text.** "Which orders are ready to ship?" got a dashboard link and
-   "orders and revenue this week?" got "no tool". Add operator reads for orders by state
-   and a sales summary for a period; never answer by navigating. Closes when both
-   questions get the list and the numbers over iMessage.
-2. **Texted writes wait for yes** (decision below). A sale, price change, refund or
+1. **Texted writes wait for yes** (decision below). A sale, price change, refund or
    cancellation asked for by text shows the exact change (amount, products, end time and
    time zone) and runs only on yes. A sale ends when the merchant says: it now ends a whole
    number of hours from now, so "Sunday at midnight" ended at 00:13. After a failed money
    write it reports and stops: no second refund tool, no offer to retry. A draft can't
-   promise an action that failed. Closes when each case runs that way in item 3.
-3. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
+   promise an action that failed. Closes when each case runs that way in item 2.
+2. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
    demo store (the ten from 2026-11-28 plus a close and a refund approval), run before
-   every agent-path PR. Closes when it runs green and reproduces items 1–2.
-4. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
+   every agent-path PR. Closes when it runs green and reproduces item 1.
+3. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
    token limit; the dashboard panel didn't reproduce it. Build a local iMessage harness
-   (signed webhook in, captured replies out) and replay the founder's exact text. Closes
-   when that text gets one answer.
-5. **Text JOIN to get on the waitlist.** A sender with no workspace who texts JOIN to the
+   (signed webhook in, captured replies out) and replay the founder's exact text. Spectrum
+   can't build here without Photon's network, so a signed webhook can't be parsed locally;
+   a text injected at `ingestAndEnqueueOperatorEvent` runs the worker's iMessage turn and
+   records its reply. Closes when that text gets one answer.
+4. **Text JOIN to get on the waitlist.** A sender with no workspace who texts JOIN to the
    iMessage line gets a fixed script (email, store link, where customers message,
    messages a week) saved as a waitlist entry, and the founder can continue the thread.
    The number goes in outreach; the landing page stays as it is (decision below). Closes
    when a new number texts JOIN and the entry appears.
-6. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
+5. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
    card, settings), from the founder's issue list. The cloud environment needs a Clerk
    dev instance for the dashboard to hydrate there. Closes when each job works on a phone.
 
