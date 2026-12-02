@@ -178,6 +178,7 @@ const PLAN_VALIDATION_CODES = new Set<PlanValidationIssue['code']>([
   'multiple_customer_messages',
   'unbound_reply_placeholder',
   'unnamed_line_item_target',
+  'quote_refused',
 ]);
 
 function readPlanValidationIssue(value: unknown): PlanValidationIssue | null {

@@ -1,7 +1,9 @@
-import { db } from '@shopkeeper/db';
+import { db, Prisma, ThreadFilterFeedback, ThreadFilterStatus } from '@shopkeeper/db';
 import { isUuid } from '@shopkeeper/shared/guards';
 import { wrapUntrusted } from '@shopkeeper/agent/message-history';
 import { canonicalInboxThreadWhere } from '@shopkeeper/agent/inbox-filter';
+import { stopWaitingTasksOnClosedThreads } from '@shopkeeper/agent/task-ledger';
+import { THREAD_STATUS } from '@shopkeeper/agent/thread-constants';
 import { postDashboardInternal, type DashboardApiResult } from '../../clients/dashboard-internal.js';
 import { relativeAge } from '../../routes/operator/format.js';
 import { customerFirstName } from '@shopkeeper/agent/person-name';
@@ -145,7 +147,7 @@ export async function buildDigestLedgerSection(
     ...(omitted > 0
       ? [`${omitted} further item${omitted === 1 ? '' : 's'} on that list are not spelled out here — find them with list_active_tickets.`]
       : []),
-    'Use get_ticket to open one. draft_ticket_reply and mark_ticket_spam take any inbox ticket id,'
+    'Use get_ticket to open one. draft_ticket_reply, close_ticket and mark_ticket_spam take any inbox ticket id,'
     + ' whether or not it is on this list — this list only fixes what the numbers mean.',
   ].join('\n');
 }
@@ -215,6 +217,48 @@ export async function markInboxThreadSpam(
 }
 
 /**
+ * Closes an inbox ticket as the dashboard's close does: its plan is cleared, the
+ * wait on its card and on the customer ends, and closing a questionable ticket
+ * counts as the merchant treating it as genuine. The inbox predicate keeps the
+ * merchant's own operator thread out of reach.
+ */
+export async function closeInboxThread(
+  organizationId: string,
+  threadId: string,
+): Promise<
+  | { ok: true; customerName: string | null; beforeStatus: string; afterStatus: string }
+  | { ok: false; reason: 'not_found' }
+> {
+  if (!isThreadId(threadId)) return { ok: false, reason: 'not_found' };
+  return db.$transaction(async (tx) => {
+    const thread = await tx.thread.findFirst({
+      where: { ...canonicalInboxThreadWhere(organizationId), id: threadId },
+      select: { status: true, filterStatus: true, customer: { select: { name: true } } },
+    });
+    if (!thread) return { ok: false, reason: 'not_found' } as const;
+    const closed = await tx.thread.update({
+      where: { id: threadId },
+      data: {
+        status: THREAD_STATUS.CLOSED,
+        cachedPlan: Prisma.DbNull,
+        cachedPlanMessageId: null,
+        ...(thread.filterStatus === ThreadFilterStatus.questionable
+          ? { filterFeedback: ThreadFilterFeedback.confirmed_genuine }
+          : {}),
+      },
+      select: { status: true },
+    });
+    await stopWaitingTasksOnClosedThreads(tx, { organizationId, threadIds: [threadId] });
+    return {
+      ok: true,
+      customerName: thread.customer.name,
+      beforeStatus: thread.status,
+      afterStatus: closed.status,
+    } as const;
+  });
+}
+
+/**
  * The merchant's own number for this ticket when it is on the current briefing,
  * and null when it is not. Confirmation copy names the customer first and only
  * falls back to an ordinal, so a ticket reached outside the briefing has one
@@ -231,6 +275,12 @@ export function formatDigestSpamConfirmation(
   const firstName = customerFirstName(customerName);
   if (firstName) return `Marked ${firstName}'s message as spam.`;
   return index === null ? 'Marked that ticket as spam.' : `Marked ticket ${index} as spam.`;
+}
+
+export function formatTicketCloseConfirmation(customerName: string | null, alreadyClosed: boolean): string {
+  const firstName = customerFirstName(customerName);
+  if (alreadyClosed) return firstName ? `${firstName}'s ticket was already closed.` : 'That ticket was already closed.';
+  return firstName ? `Closed ${firstName}'s ticket.` : 'Closed that ticket.';
 }
 
 export async function sendInboxThreadReply(

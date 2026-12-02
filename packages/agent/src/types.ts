@@ -148,6 +148,7 @@ export type PlanValidationIssueCode =
   | 'multiple_customer_messages'
   | 'unbound_reply_placeholder'
   | 'unnamed_line_item_target'
+  | 'quote_refused'
 
 /**
  * Where an approved customer message goes: the conversation's own channel for

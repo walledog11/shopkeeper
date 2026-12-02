@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { handleShopifySimulatorRest } from "./simulator-store.js";
+import { handleShopifySimulatorGraphql } from "./simulator-graphql.js";
 import type { CompensationReservation } from "../tools/result.js";
 
 export const SHOPIFY_API_VERSION = "2026-04";
@@ -250,16 +250,8 @@ async function postGraphql<T>(
   body: { query: string; variables: Record<string, unknown> },
   options: ShopifyRequestOptions,
 ): Promise<T> {
-  const simulated = handleShopifySimulatorRest(ctx, "graphql.json", { method: "POST", body });
-  if (simulated) {
-    if (!simulated.ok) {
-      throw new ShopifyRequestError("Shopify API request failed.", {
-        status: simulated.status,
-        payload: simulated.payload,
-      });
-    }
-    return simulated.data as T;
-  }
+  const simulated = handleShopifySimulatorGraphql(ctx, body);
+  if (simulated) return simulated as T;
 
   const shop = normalizeShopifyShop(ctx.shop);
   const url = graphqlEndpoint(shop);

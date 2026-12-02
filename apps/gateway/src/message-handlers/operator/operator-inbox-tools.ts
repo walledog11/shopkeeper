@@ -1,7 +1,7 @@
 import { db, ThreadStatus } from '@shopkeeper/db';
 import { createHash, randomUUID } from 'node:crypto';
 import { ApiError } from '@shopkeeper/shared/errors';
-import { defineTool, OPERATOR_TOOL_LABELS, SEND_EMAIL_FIELDS, stringArg, toolError, toolNotFound, toolOk, type AgentToolDefinition, type ReceiptV1 } from '@shopkeeper/agent/tools';
+import { defineTool, OPERATOR_TOOL_LABELS, SEND_EMAIL_FIELDS, stringArg, toolError, toolNotFound, toolOk, toolPolicyBlock, type AgentToolDefinition, type ReceiptV1, type ToolResult } from '@shopkeeper/agent/tools';
 import { openEmailThreadFor } from '@shopkeeper/agent/thread-io';
 import { canonicalInboxThreadWhere } from '@shopkeeper/agent/inbox-filter';
 import { wrapUntrusted } from '@shopkeeper/agent/message-history';
@@ -11,9 +11,11 @@ import { ageOf, truncate } from '../../routes/operator/format.js';
 import type { PendingDigest } from '../../operator-context.js';
 import { submitTicketPlanRequest } from '../../agent-task-ingest.js';
 import {
+  closeInboxThread,
   digestOrdinalFor,
   findInboxThread,
   formatDigestSpamConfirmation,
+  formatTicketCloseConfirmation,
   isThreadId,
   markInboxThreadSpam,
 } from '../support-plan/digest-triage.js';
@@ -50,6 +52,10 @@ interface MarkTicketSpamInput {
   ticket_id: string;
 }
 
+interface CloseTicketInput {
+  ticket_id: string;
+}
+
 const TICKET_NOT_IN_INBOX = 'Error: no ticket with that id is in the inbox.';
 const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -72,10 +78,39 @@ function asUntrustedTicketData(prefix: string, body: string): string {
   return `${prefix}\n${wrapUntrusted(body)}`;
 }
 
+// A tool that returns receipts returns one for every outcome once the run gave
+// it an execution identity: the executor reads a result without one as unknown
+// and sends the request to reconciliation.
+function withThreadFailureReceipt(
+  result: ToolResult,
+  ctx: { execution?: { operationId: string; executionId: string } },
+  tool: 'close_ticket' | 'mark_ticket_spam',
+  threadId: string,
+  outcome: 'rejected' | 'not_found',
+  code: string,
+): ToolResult {
+  if (!ctx.execution) return result;
+  const receipt: ReceiptV1 = {
+    version: 1,
+    operationId: ctx.execution.operationId,
+    executionId: ctx.execution.executionId,
+    tool,
+    target: { kind: 'thread', id: threadId.trim() || 'invalid' },
+    observedAt: new Date().toISOString(),
+    providerReference: null,
+    outcome,
+    code,
+  };
+  return { ...result, receipt };
+}
+
 export function buildOperatorInboxTools(
   deps: OperatorInboxToolDeps,
 ): Record<string, AgentToolDefinition> {
   const { organizationId, clerkUserId, pendingDigest } = deps;
+  // Tickets this turn has asked a draft for. Closing one now would stop that
+  // draft before the merchant reads it, so the close waits for their approval.
+  const draftedThisTurn = new Set<string>();
 
   const listActiveTickets = defineTool({
     name: 'list_active_tickets',
@@ -272,6 +307,7 @@ export function buildOperatorInboxTools(
         }
         throw error;
       }
+      draftedThisTurn.add(thread.id);
       return toolOk('Drafting the reply on that ticket. The merchant gets the exact text to approve; nothing has been sent yet.');
     },
   });
@@ -329,7 +365,11 @@ export function buildOperatorInboxTools(
     requiredReceiptVersion: 1,
     execute: async (input: MarkTicketSpamInput, ctx) => {
       const result = await markInboxThreadSpam(organizationId, input.ticket_id);
-      if (!result.ok) return toolNotFound(TICKET_NOT_IN_INBOX);
+      if (!result.ok) {
+        return withThreadFailureReceipt(
+          toolNotFound(TICKET_NOT_IN_INBOX), ctx, 'mark_ticket_spam', input.ticket_id, 'not_found', 'ticket_not_in_inbox',
+        );
+      }
 
       const response = toolOk(formatDigestSpamConfirmation(
         result.customerName,
@@ -356,11 +396,66 @@ export function buildOperatorInboxTools(
     },
   });
 
+  const closeTicket = defineTool({
+    name: 'close_ticket',
+    description:
+      'Close an inbox ticket the merchant wants closed. Takes any ticket id from the briefing or from list_active_tickets. It closes the ticket now and sends nothing.',
+    fields: {
+      ticket_id: stringArg('The ticket id from the briefing or list_active_tickets.', { required: true }),
+    },
+    category: 'action',
+    group: 'thread',
+    capabilities: [],
+    ...OPERATOR_TOOL_LABELS.close_ticket,
+    policy: { categoryPermission: false },
+    requiredReceiptVersion: 1,
+    execute: async (input: CloseTicketInput, ctx) => {
+      if (draftedThisTurn.has(input.ticket_id)) {
+        return withThreadFailureReceipt(
+          toolPolicyBlock(
+            'Error: a reply was just drafted on that ticket, and closing it now would discard the draft, so the ticket is still open. Tell the merchant to approve the reply first, then ask you to close the ticket.',
+            { code: 'ticket_draft_pending' },
+          ),
+          ctx, 'close_ticket', input.ticket_id, 'rejected', 'ticket_draft_pending',
+        );
+      }
+      const result = await closeInboxThread(organizationId, input.ticket_id);
+      if (!result.ok) {
+        return withThreadFailureReceipt(
+          toolNotFound(TICKET_NOT_IN_INBOX), ctx, 'close_ticket', input.ticket_id, 'not_found', 'ticket_not_in_inbox',
+        );
+      }
+
+      const response = toolOk(formatTicketCloseConfirmation(
+        result.customerName,
+        result.beforeStatus === THREAD_STATUS.CLOSED,
+      ));
+      if (!ctx.execution) return response;
+      const receipt: ReceiptV1 = {
+        version: 1,
+        operationId: ctx.execution.operationId,
+        executionId: ctx.execution.executionId,
+        tool: 'close_ticket',
+        target: { kind: 'thread', id: input.ticket_id },
+        observedAt: new Date().toISOString(),
+        providerReference: input.ticket_id,
+        outcome: 'succeeded',
+        facts: {
+          threadId: input.ticket_id,
+          beforeStatus: result.beforeStatus,
+          afterStatus: result.afterStatus,
+        },
+      };
+      return { ...response, receipt };
+    },
+  });
+
   return {
     list_active_tickets: listActiveTickets,
     get_ticket: getTicket,
     draft_ticket_reply: draftTicketReply,
     draft_email: draftEmail,
     mark_ticket_spam: markTicketSpam,
+    close_ticket: closeTicket,
   };
 }

@@ -124,6 +124,39 @@ describe("planAgent capture loop", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  // Binding threw, so the whole plan failed, was planned again to the same
+  // refusal, and the ticket ended with no plan and a generic escalation.
+  it("keeps a refund Shopify won't price as a plan the merchant sees but can't approve", async () => {
+    installAgentLogger(makeLogger());
+    mockCreate.mockResolvedValueOnce(toolUses([
+      { id: "tu_refund", name: "create_refund", input: { order_id: "9000004003", reason: "Wrong size" } },
+      { id: "tu_reply", name: "send_reply", input: { text: "I can arrange the full refund." } },
+    ]));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(graphqlResponse({
+      order: shopifyOrderNode({
+        id: 9000004003,
+        currency: "USD",
+        financial_status: "partially_refunded",
+        refunds: [],
+        line_items: [{ id: 11, title: "Tee", quantity: 1, current_quantity: 1 }],
+      }),
+    })));
+
+    const plan = await planAgent(makeCtx({
+      recentOrders: [FULFILLED_ORDER_4003],
+    }), "Please give me a full refund for order #4003", AGENT_SETTINGS_DEFAULTS);
+    vi.unstubAllGlobals();
+
+    expect(plan.validation).toMatchObject({
+      status: "invalid",
+      issues: expect.arrayContaining([
+        expect.objectContaining({ code: "quote_refused", toolCallId: "tu_refund" }),
+      ]),
+    });
+    expect(plan.rawToolCalls.find((call) => call.id === "tu_refund")?.input)
+      .toEqual({ order_id: "9000004003", reason: "Wrong size" });
+  });
+
   it("names an exact-draft return's items from Shopify, not from the model", async () => {
     installAgentLogger(makeLogger());
     mockCreate.mockResolvedValueOnce(toolUses([

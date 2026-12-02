@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@shopkeeper/db';
 import {
@@ -349,7 +350,7 @@ describe('executor path', () => {
   it('is not resolvable without the gateway module tools', async () => {
     const ctx = operatorCtx();
 
-    for (const name of ['list_active_tickets', 'get_ticket', 'draft_ticket_reply', 'mark_ticket_spam']) {
+    for (const name of ['list_active_tickets', 'get_ticket', 'draft_ticket_reply', 'mark_ticket_spam', 'close_ticket']) {
       const result = await executeToolWithStatus(name, {}, ctx, undefined, undefined);
       expect(result.status).toBe('error');
       expect(result.result).toContain(`unknown tool "${name}"`);
@@ -563,5 +564,63 @@ describe('draft_ticket_reply and mark_ticket_spam', () => {
       expect(result.message, name).toContain('no ticket with that id');
     }
     expect(mockSubmitTicketPlanRequest).not.toHaveBeenCalled();
+  });
+});
+
+// "Close her ticket" once reached only update_thread_status, which acts on the
+// thread the agent runs in: it closed the merchant's own chat and the agent
+// said the customer's ticket was closed. These run through the executor with an
+// execution identity, which is how a merchant's message runs them: there every
+// outcome needs a receipt, or the executor reads it as unknown.
+describe('close_ticket', () => {
+  function closeTicket(ticketId: string) {
+    const ctx = {
+      orgId: org.id,
+      orgName: 'Test Org',
+      recentMessages: [],
+      shopify: null,
+      escalate: async () => {},
+      execution: { operationId: randomUUID(), executionId: randomUUID() },
+    } as BaseAgentContext;
+    return executeToolWithStatus('close_ticket', { ticket_id: ticketId }, ctx, undefined, tools);
+  }
+
+  it('closes the named ticket and receipts the change', async () => {
+    const customer = await createTestCustomer(org.id, 'maya@example.com', { name: 'Maya Ellison' });
+    const thread = await createTestThread(org.id, customer.id, 'email');
+
+    const result = await closeTicket(thread.id);
+
+    expect(result).toMatchObject({ status: 'success', result: "Closed Maya's ticket." });
+    expect(result.receipt).toEqual(expect.objectContaining({
+      tool: 'close_ticket',
+      outcome: 'succeeded',
+      target: { kind: 'thread', id: thread.id },
+      facts: { threadId: thread.id, beforeStatus: 'open', afterStatus: 'closed' },
+    }));
+    expect((await db.thread.findUniqueOrThrow({ where: { id: thread.id } })).status).toBe('closed');
+  });
+
+  it('cannot reach the merchant\'s own operator thread', async () => {
+    const customer = await createTestCustomer(org.id, 'owner@example.com', { name: 'Store Owner' });
+    const operatorThread = await createTestThread(org.id, customer.id, 'operator');
+
+    expect(await closeTicket(operatorThread.id)).toMatchObject({ status: 'error', receipt: { outcome: 'not_found' } });
+    expect((await db.thread.findUniqueOrThrow({ where: { id: operatorThread.id } })).status).toBe('open');
+  });
+
+  it('leaves a ticket open when this turn just drafted a reply on it', async () => {
+    const customer = await createTestCustomer(org.id, 'devon@example.com', { name: 'Devon Park' });
+    const thread = await createTestThread(org.id, customer.id, 'email');
+
+    await tools.draft_ticket_reply.execute(
+      { ticket_id: thread.id, instruction: 'The return window is 30 days from delivery.' },
+      UNUSED,
+      UNUSED,
+      UNUSED,
+    );
+
+    expect(await closeTicket(thread.id)).toMatchObject({ status: 'policy_block', receipt: { outcome: 'rejected', code: 'ticket_draft_pending' } });
+    expect((await db.thread.findUniqueOrThrow({ where: { id: thread.id } })).status).toBe('open');
   });
 });

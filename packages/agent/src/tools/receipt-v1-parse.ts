@@ -800,6 +800,7 @@ const RECEIPT_CONTRACTS: { [Tool in ReceiptToolV1]: ReceiptContract<ReceiptFacts
   update_thread_status: { targetKind: "thread", succeeded: threadStateIdentity(parseThreadStatusFacts, "thread status") },
   update_thread_tag: { targetKind: "thread", succeeded: threadStateIdentity(parseThreadTagFacts, "thread tag") },
   mark_ticket_spam: { targetKind: "thread", succeeded: threadStateIdentity(parseTicketSpamFacts, "ticket spam") },
+  close_ticket: { targetKind: "thread", succeeded: threadStateIdentity(parseThreadStatusFacts, "ticket close") },
   send_reply: communicationContract,
   send_email: { ...communicationContract, failureTargets: ["thread", "email"] },
   send_ticket_reply: communicationContract,

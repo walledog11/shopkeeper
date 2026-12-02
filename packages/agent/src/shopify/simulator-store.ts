@@ -1,3 +1,5 @@
+import { centsToMoney, moneyToCents } from "./validation.js";
+
 export const SHOPIFY_SIMULATOR_DOMAIN = "demo-store.shopkeeper.test";
 export const SHOPIFY_SIMULATOR_TOKEN = "shopkeeper-development-simulator";
 
@@ -32,17 +34,45 @@ interface SimulatorCustomer {
   default_address: SimulatorAddress | null;
 }
 
-interface SimulatorLineItem {
+export interface SimulatorShippingAddress {
+  first_name: string;
+  last_name: string;
+  address1: string;
+  address2: string | null;
+  city: string;
+  province: string;
+  province_code: string | null;
+  zip: string;
+  country: string;
+  country_code: string | null;
+  country_name: string;
+}
+
+export interface SimulatorLineItem {
   id: number;
   title: string;
   quantity: number;
+  /** What is still on the order; a refund takes its quantity out. */
   current_quantity: number;
+  variant_id: number;
   variant_title: string | null;
-  product_id: number | null;
-  sku: string | null;
+  product_id: number;
+  sku: string;
+  /** What one unit sold for. */
+  price: string;
 }
 
-interface SimulatorOrder {
+export interface SimulatorRefund {
+  id: number;
+  created_at: string;
+  note: string;
+  /** The `@idempotent` key it was created with, so a resend returns it instead of refunding twice. */
+  idempotency_key: string | null;
+  refund_line_items: { line_item_id: number; quantity: number }[];
+  transactions: { id: number; gateway: string; amount: string }[];
+}
+
+export interface SimulatorOrder {
   id: number;
   name: string;
   created_at: string;
@@ -53,24 +83,76 @@ interface SimulatorOrder {
   currency: string;
   customer_id: number | null;
   line_items: SimulatorLineItem[];
+  shipping_address: SimulatorShippingAddress | null;
+  /** What the customer has paid, which is all refunds can return. */
+  captured: string;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+  refunds: SimulatorRefund[];
 }
 
-interface SimulatorProduct {
+export interface SimulatorVariant {
   id: number;
   title: string;
-  images: { src: string }[];
+  price: string;
+  inventory_quantity: number;
+  sku: string;
 }
 
-interface SimulatorState {
+export interface SimulatorProduct {
+  id: number;
+  title: string;
+  handle: string;
+  images: { src: string }[];
+  variants: SimulatorVariant[];
+}
+
+/** An automatic discount, which is what a flash sale is. */
+export interface SimulatorDiscount {
+  id: number;
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  /** A fraction, as Shopify takes it: 0.2 is 20% off. */
+  percentage: number;
+  /** Null when the sale covers the whole catalog. */
+  variant_ids: number[] | null;
+}
+
+export interface SimulatorGiftCard {
+  id: number;
+  code: string;
+  note: string | null;
+  initial_value: string;
+  customer_id: number | null;
+  expires_on: string | null;
+}
+
+export interface SimulatorState {
   customers: SimulatorCustomer[];
   orders: SimulatorOrder[];
   products: SimulatorProduct[];
+  discounts: SimulatorDiscount[];
+  giftCards: SimulatorGiftCard[];
 }
 
 const UNPAID_FINANCIAL = new Set(["pending", "authorized", "partially_paid"]);
 const UNFULFILLED = new Set(["", "unfulfilled", "partial", "partially_fulfilled"]);
+const COUNTRY_CODES: Record<string, string> = { "united states": "US", canada: "CA" };
 
 const state: SimulatorState = createSeedState();
+let lastCreatedId = 9_000_000_000;
+
+/** The demo store's records, which the GraphQL answers read and change. */
+export function simulatorState(): SimulatorState {
+  return state;
+}
+
+/** An id for a record the demo store creates: a refund, a sale, a gift card. */
+export function nextSimulatorId(): number {
+  lastCreatedId += 1;
+  return lastCreatedId;
+}
 
 export function isShopifySimulatorContext(ctx: { shop: string; accessToken?: string }): boolean {
   return normalizeSimulatorShop(ctx.shop) === SHOPIFY_SIMULATOR_DOMAIN
@@ -164,7 +246,34 @@ function customerRecord(customer: SimulatorCustomer) {
 function orderRecord(order: SimulatorOrder) {
   const customer = state.customers.find((row) => row.id === order.customer_id) ?? null;
   return {
-    ...order,
+    id: order.id,
+    name: order.name,
+    email: customer?.email ?? null,
+    created_at: order.created_at,
+    cancelled_at: order.cancelled_at,
+    cancel_reason: order.cancel_reason,
+    financial_status: order.financial_status,
+    fulfillment_status: order.fulfillment_status,
+    total_price: order.total_price,
+    current_total_price: order.current_total_price,
+    currency: order.currency,
+    customer_id: order.customer_id,
+    line_items: order.line_items,
+    shipping_address: order.shipping_address,
+    refunds: order.refunds.map((refund) => ({
+      id: refund.id,
+      created_at: refund.created_at,
+      note: refund.note,
+      refund_line_items: refund.refund_line_items,
+      transactions: refund.transactions.map((transaction) => ({
+        id: transaction.id,
+        kind: "refund",
+        status: "success",
+        gateway: transaction.gateway,
+        amount: transaction.amount,
+        currency: order.currency,
+      })),
+    })),
     customer: customer
       ? {
           id: customer.id,
@@ -309,6 +418,13 @@ function daysAgo(days: number): string {
   return minutesAgo(days * 24 * 60);
 }
 
+/** The ISO code for a country the demo store ships to, given its name or code. */
+export function simulatorCountryCode(country: string): string | null {
+  const trimmed = country.trim();
+  if (/^[a-z]{2}$/i.test(trimmed)) return trimmed.toUpperCase();
+  return COUNTRY_CODES[trimmed.toLowerCase()] ?? null;
+}
+
 function createSeedState(): SimulatorState {
   const customers: SimulatorCustomer[] = [
     customer(1001, "Maya", "Ellison", "maya.ellison@example.com", "+1 415 555 0142", 18, {
@@ -364,60 +480,126 @@ function createSeedState(): SimulatorState {
   ];
 
   const products: SimulatorProduct[] = [
-    { id: 501, title: "Flax Duvet Set", images: [{ src: "https://images.unsplash.com/photo-1505693416388-bd47d360f351?auto=format&fit=crop&w=400&q=80" }] },
-    { id: 502, title: "Stonewashed Sheet Set", images: [{ src: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=400&q=80" }] },
-    { id: 503, title: "Linen Pillowcases", images: [{ src: "https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?auto=format&fit=crop&w=400&q=80" }] },
-    { id: 504, title: "Framed Linen Print", images: [{ src: "https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=400&q=80" }] },
-    { id: 505, title: "Clay Throw", images: [{ src: "https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=400&q=80" }] },
+    product(501, "Flax Duvet Set", "photo-1505693416388-bd47d360f351", [
+      variant(7011, "Full / Natural", "198.00", 9, "LIN-DV-F"),
+      variant(7012, "Queen / Natural", "248.00", 14, "LIN-DV-Q"),
+      variant(7013, "King / Natural", "288.00", 3, "LIN-DV-K"),
+    ]),
+    product(502, "Stonewashed Sheet Set", "photo-1631049307264-da0ec9d70304", [
+      variant(7021, "Queen / Oatmeal", "186.00", 22, "LIN-SH-Q"),
+      variant(7022, "King / Flax", "208.00", 6, "LIN-SH-K"),
+    ]),
+    product(503, "Linen Pillowcases", "photo-1584100936595-c0654b55a2e2", [
+      variant(7031, "Standard / Clay", "39.00", 30, "LIN-PC-ST-CL"),
+      variant(7032, "Standard / Oatmeal", "39.00", 18, "LIN-PC-ST-OA"),
+      variant(7033, "Standard / Sand", "39.00", 0, "LIN-PC-ST-SA"),
+      variant(7034, "King / Natural", "45.00", 11, "LIN-PC-KG"),
+    ]),
+    product(504, "Framed Linen Print", "photo-1513519245088-0e12902e5a38", [
+      variant(7041, "12x16", "54.00", 7, "LIN-PR-1216"),
+      variant(7042, "18x24", "96.00", 4, "LIN-PR-1824"),
+    ]),
+    product(505, "Clay Throw", "photo-1540518614846-7eded433c457", [
+      variant(7051, "Standard", "86.00", 12, "LIN-TH-ST"),
+      variant(7052, "Oversized", "148.00", 5, "LIN-TH-OS"),
+    ]),
   ];
+
+  // A line names the variant it sold and what it sold for then, which can
+  // differ from the variant's price now.
+  function line(id: number, variantId: number, quantity: number, price: string): SimulatorLineItem {
+    const owner = products.find((row) => row.variants.some((entry) => entry.id === variantId))!;
+    const sold = owner.variants.find((entry) => entry.id === variantId)!;
+    return {
+      id,
+      title: owner.title,
+      quantity,
+      current_quantity: quantity,
+      variant_id: sold.id,
+      variant_title: sold.title,
+      product_id: owner.id,
+      sku: sold.sku,
+      price,
+    };
+  }
+
+  function order(
+    number: number,
+    customerId: number,
+    financialStatus: string,
+    fulfillmentStatus: string | null,
+    createdMinutesAgo: number,
+    lineItems: SimulatorLineItem[],
+    captured?: string,
+  ): SimulatorOrder {
+    const totalCents = lineItems.reduce((sum, item) => sum + moneyToCents(item.price) * item.quantity, 0);
+    const paid = financialStatus === "paid" || financialStatus === "refunded";
+    const buyer = customers.find((row) => row.id === customerId);
+    const address = buyer?.default_address;
+    return {
+      id: 6_000_000_000 + number,
+      name: `#${number}`,
+      created_at: minutesAgo(createdMinutesAgo),
+      financial_status: financialStatus,
+      fulfillment_status: fulfillmentStatus,
+      total_price: centsToMoney(totalCents),
+      current_total_price: centsToMoney(totalCents),
+      currency: "USD",
+      customer_id: customerId,
+      line_items: lineItems,
+      shipping_address: buyer && address
+        ? {
+            first_name: buyer.first_name,
+            last_name: buyer.last_name,
+            address1: address.address1,
+            address2: null,
+            city: address.city,
+            province: address.province,
+            province_code: address.province,
+            zip: address.zip,
+            country: address.country_name,
+            country_code: simulatorCountryCode(address.country_name),
+            country_name: address.country_name,
+          }
+        : null,
+      captured: captured ?? (paid ? centsToMoney(totalCents) : "0.00"),
+      cancelled_at: null,
+      cancel_reason: null,
+      refunds: [],
+    };
+  }
 
   const orders: SimulatorOrder[] = [
-    order(1042, 1001, "paid", null, "248.00", 18, [
-      line(1, "Flax Duvet Set", 1, "Queen / Natural", 501, "LIN-DV-Q"),
-    ]),
-    order(1048, 1001, "paid", "fulfilled", "186.00", 9 * 24 * 60, [
-      line(2, "Stonewashed Sheet Set", 1, "Queen / Oatmeal", 502, "LIN-SH-Q"),
-    ]),
-    order(1055, 1001, "paid", "fulfilled", "78.00", 21 * 24 * 60, [
-      line(3, "Linen Pillowcases", 2, "Standard / Clay", 503, "LIN-PC-ST"),
-    ]),
-    order(1051, 1002, "paid", null, "128.00", 44, [
-      line(4, "Flax Duvet Set", 1, "Full / Natural", 501, "LIN-DV-F"),
-    ]),
-    order(1071, 1002, "paid", "partial", "64.00", 6 * 24 * 60, [
-      line(5, "Linen Pillowcases", 2, "Standard / Oatmeal", 503, "LIN-PC-ST"),
-    ]),
-    order(1033, 1003, "pending", null, "240.00", 130, [
-      line(6, "Flax Duvet Set", 1, "King / Natural", 501, "LIN-DV-K"),
-    ]),
-    order(1062, 1006, "authorized", null, "148.00", 14, [
-      line(7, "Clay Throw", 1, "Oversized", 505, "LIN-TH-OS"),
-    ]),
-    order(1078, 1005, "partially_paid", null, "96.00", 70, [
-      line(8, "Framed Linen Print", 1, "18x24", 504, "LIN-PR-1824"),
-    ]),
-    order(1029, 1004, "paid", "fulfilled", "188.00", 12 * 24 * 60, [
-      line(9, "Stonewashed Sheet Set", 1, "King / Flax", 502, "LIN-SH-K"),
-    ]),
-    order(1038, 1004, "paid", "fulfilled", "42.00", 20 * 24 * 60, [
-      line(10, "Linen Pillowcases", 1, "King / Natural", 503, "LIN-PC-KG"),
-    ]),
-    order(1044, 1005, "paid", "fulfilled", "64.00", 5 * 24 * 60, [
-      line(11, "Linen Pillowcases", 2, "Standard / Sand", 503, "LIN-PC-ST"),
-    ]),
-    order(1068, 1008, "paid", "fulfilled", "86.00", 3 * 24 * 60, [
-      line(12, "Clay Throw", 1, "Standard", 505, "LIN-TH-ST"),
-    ]),
-    order(1084, 1001, "paid", null, "148.00", 3, [
-      line(13, "Clay Throw", 1, "Oversized", 505, "LIN-TH-OS"),
-      line(14, "Linen Pillowcases", 1, "Standard / Clay", 503, "LIN-PC-ST"),
-    ]),
-    order(1019, 1008, "refunded", "fulfilled", "54.00", 28 * 24 * 60, [
-      line(15, "Framed Linen Print", 1, "12x16", 504, "LIN-PR-1216"),
-    ]),
+    order(1042, 1001, "paid", null, 18, [line(1, 7012, 1, "248.00")]),
+    order(1048, 1001, "paid", "fulfilled", 9 * 24 * 60, [line(2, 7021, 1, "186.00")]),
+    order(1055, 1001, "paid", "fulfilled", 21 * 24 * 60, [line(3, 7031, 2, "39.00")]),
+    order(1051, 1002, "paid", null, 44, [line(4, 7011, 1, "128.00")]),
+    order(1071, 1002, "paid", "partial", 6 * 24 * 60, [line(5, 7032, 2, "32.00")]),
+    order(1033, 1003, "pending", null, 130, [line(6, 7013, 1, "240.00")]),
+    order(1062, 1006, "authorized", null, 14, [line(7, 7052, 1, "148.00")]),
+    order(1078, 1005, "partially_paid", null, 70, [line(8, 7042, 1, "96.00")], "48.00"),
+    order(1029, 1004, "paid", "fulfilled", 12 * 24 * 60, [line(9, 7022, 1, "188.00")]),
+    order(1038, 1004, "paid", "fulfilled", 20 * 24 * 60, [line(10, 7034, 1, "42.00")]),
+    order(1044, 1005, "paid", "fulfilled", 5 * 24 * 60, [line(11, 7033, 2, "32.00")]),
+    order(1068, 1008, "paid", "fulfilled", 3 * 24 * 60, [line(12, 7051, 1, "86.00")]),
+    order(1084, 1001, "paid", null, 3, [line(13, 7052, 1, "118.00"), line(14, 7031, 1, "30.00")]),
+    order(1019, 1008, "refunded", "fulfilled", 28 * 24 * 60, [line(15, 7041, 1, "54.00")]),
   ];
 
-  return { customers, orders, products };
+  // #1019 was refunded in full a while ago.
+  const refunded = orders.find((row) => row.name === "#1019")!;
+  refunded.refunds.push({
+    id: 8_000_000_001,
+    created_at: daysAgo(26),
+    note: "Arrived with a cracked frame",
+    idempotency_key: null,
+    refund_line_items: [{ line_item_id: 15, quantity: 1 }],
+    transactions: [{ id: 8_000_000_002, gateway: "shopify_payments", amount: "54.00" }],
+  });
+  refunded.line_items[0]!.current_quantity = 0;
+  refunded.current_total_price = "0.00";
+
+  return { customers, orders, products, discounts: [], giftCards: [] };
 }
 
 function customer(
@@ -441,44 +623,16 @@ function customer(
   };
 }
 
-function order(
-  number: number,
-  customerId: number,
-  financialStatus: string,
-  fulfillmentStatus: string | null,
-  total: string,
-  createdMinutesAgo: number,
-  lineItems: SimulatorLineItem[],
-): SimulatorOrder {
-  return {
-    id: 6_000_000_000 + number,
-    name: `#${number}`,
-    created_at: minutesAgo(createdMinutesAgo),
-    financial_status: financialStatus,
-    fulfillment_status: fulfillmentStatus,
-    total_price: total,
-    current_total_price: total,
-    currency: "USD",
-    customer_id: customerId,
-    line_items: lineItems,
-  };
-}
-
-function line(
-  id: number,
-  title: string,
-  quantity: number,
-  variantTitle: string | null,
-  productId: number,
-  sku: string,
-): SimulatorLineItem {
+function product(id: number, title: string, photo: string, variants: SimulatorVariant[]): SimulatorProduct {
   return {
     id,
     title,
-    quantity,
-    current_quantity: quantity,
-    variant_title: variantTitle,
-    product_id: productId,
-    sku,
+    handle: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    images: [{ src: `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=400&q=80` }],
+    variants,
   };
+}
+
+function variant(id: number, title: string, price: string, inventory: number, sku: string): SimulatorVariant {
+  return { id, title, price, inventory_quantity: inventory, sku };
 }
