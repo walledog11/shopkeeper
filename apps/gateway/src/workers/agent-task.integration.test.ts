@@ -101,7 +101,7 @@ const storewideSale = {
     type: 'tool_use',
     id: 'tu_sale',
     name: 'create_flash_sale',
-    input: { applies_to: 'entire_catalog', discount_percentage: 20, duration_hours: 48 },
+    input: { applies_to: 'entire_catalog', discount_percentage: 20, ends_at: '2099-01-05T00:00' },
   }],
   usage: { input_tokens: 900, output_tokens: 60 },
 };
@@ -238,11 +238,11 @@ describe('processAgentTaskJob', () => {
 
     expect(discountMutations()).toHaveLength(0);
     expect(anthropicCreate).toHaveBeenCalledTimes(1);
-    const action = await db.agentAction.findFirstOrThrow({
+    // A texted sale is held for the merchant's yes, and the stop drops what was held.
+    expect(await db.agentAction.count({
       where: { organizationId: input.organizationId, tool: 'create_flash_sale' },
-    });
-    expect(action.taskId).toBe(task.id);
-    expect(action.dispatchState).toBe('prepared');
+    })).toBe(0);
+    expect((await getContext(input.organizationId, task.initiatingActorKey)).pendingPlans).toEqual([]);
     const stored = await db.agentTask.findUniqueOrThrow({ where: { id: task.id } });
     expect(stored.status).toBe('cancelled');
     expect(stored.modelCallsUsed).toBe(1);
@@ -253,9 +253,10 @@ describe('processAgentTaskJob', () => {
     expect(sendPhone).toHaveBeenCalledOnce();
   });
 
-  // Same task, same model output, no stop: the write does reach Shopify, so the
-  // case above is held back by the stop and not by anything in the setup.
-  it('sends the same write to Shopify when the task was not stopped', async () => {
+  // Same task, same model output, no stop: the texted sale waits for the
+  // merchant's yes (decision 2026-11-28). It once started on the spot. Now it is
+  // the task's proposal, parked for them, and nothing reaches Shopify until yes.
+  it('holds the same write for the merchant\'s yes when the task was not stopped', async () => {
     const { input, task } = await seedQueuedTask();
     const ticketCustomer = await createTestCustomer(input.organizationId, randomUUID());
     const ticket = await createTestThread(input.organizationId, ticketCustomer.id, ChannelType.email);
@@ -266,11 +267,18 @@ describe('processAgentTaskJob', () => {
 
     await processAgentTaskJob({ organizationId: input.organizationId, taskId: task.id, revision: task.revision });
 
-    expect(discountMutations()).toHaveLength(1);
+    expect(discountMutations()).toHaveLength(0);
     const stored = await db.agentTask.findUniqueOrThrow({ where: { id: task.id } });
     expect(stored.modelCallsUsed).toBe(2);
     expect(stored.spentNanoUsd).toBeGreaterThan(0n);
-    expect(stored.status).toBe('completed');
-    expect((await getContext(input.organizationId, task.initiatingActorKey)).pendingQuestion?.threadId).toBe(ticket.id);
+    expect(stored.status).toBe('waiting_approval');
+    const proposal = await db.agentProposal.findUniqueOrThrow({ where: { id: stored.activeProposalId! } });
+    expect(JSON.stringify(proposal.canonicalActions)).toContain('create_flash_sale');
+    const context = await getContext(input.organizationId, task.initiatingActorKey);
+    expect(context.pendingQuestion?.threadId).toBe(ticket.id);
+    expect(context.pendingPlans).toEqual([expect.objectContaining({
+      threadId: task.threadId, planId: stored.activeProposalId, heldForYes: true,
+    })]);
+    expect(await pendingPlanDropReason(input.organizationId, context.pendingPlans[0]!)).toBeNull();
   });
 });

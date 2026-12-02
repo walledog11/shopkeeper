@@ -602,6 +602,11 @@ export async function createFlashSale(
     const percentage = requirePercentage(input.discount_percentage);
     const scope = requireScope(input.applies_to);
     const name = typeof input.name === "string" ? input.name.trim() : "";
+    // Shopify keeps discount times to the second and reports them that way, so a
+    // millisecond here could never match what it returns. Both are settled before
+    // anything is read, so a bad end touches nothing.
+    const startsAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
+    const endsAt = requireEnd(input, startsAt);
 
     // Only the enumerated form has variants to resolve. A catalog-wide sale
     // names no products at all, so there is nothing to look up and nothing that
@@ -633,10 +638,6 @@ export async function createFlashSale(
       }
     }
 
-    // Shopify keeps discount times to the second and reports them that way, so a
-    // millisecond here could never match what it returns.
-    const startsAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
-    const endsAt = requireEnd(input, startsAt);
     const title = saleTitle(name, scope, percentage);
     expected = { title, scope, variants, percentage, startsAt, endsAt };
     mutationStarted = true;
