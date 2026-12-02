@@ -14,6 +14,8 @@ export const OPERATOR_TOOL_LABELS = {
   mark_ticket_spam: { label: "Marked ticket as spam", planStepLabel: "Mark ticket as spam" },
   close_ticket: { label: "Closed ticket", planStepLabel: "Close ticket" },
   get_order_status: { label: "Checked order status", planStepLabel: "Check order status" },
+  list_orders: { label: "Listed orders", planStepLabel: "List orders" },
+  get_sales_summary: { label: "Summarized sales", planStepLabel: "Summarize sales" },
   search_product_help: { label: "Searched product help", planStepLabel: "Search product help" },
   approve_pending_plan: { label: "Approved pending plan", planStepLabel: "Approve pending plan" },
   reject_pending_plan: { label: "Dismissed pending plan", planStepLabel: "Dismiss pending plan" },

@@ -183,6 +183,59 @@ export function merchantLocalTime(settings: StoreTimeZoneSettings, now: Date): s
   }
 }
 
+export interface StoreCalendarDate {
+  year: number;
+  /** 1 to 12. */
+  month: number;
+  day: number;
+}
+
+/** The store's calendar date at `now`. */
+export function storeCalendarDate(timeZone: string, now: Date): StoreCalendarDate {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    }).formatToParts(now);
+    const part = (type: string) => Number(parts.find(entry => entry.type === type)?.value);
+    return { year: part("year"), month: part("month"), day: part("day") };
+  } catch {
+    // Invalid timeZone — fall back to UTC, as localHourAndDay does.
+    return { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, day: now.getUTCDate() };
+  }
+}
+
+/** The instant a calendar date begins in the store's timezone. */
+export function storeDateStart(timeZone: string, date: StoreCalendarDate): Date {
+  const midnightAsUtc = Date.UTC(date.year, date.month - 1, date.day);
+  // A zone's offset can change across a daylight-saving switch, so it is
+  // measured again at the first estimate of local midnight.
+  const estimate = midnightAsUtc - zoneOffsetMs(timeZone, midnightAsUtc);
+  return new Date(midnightAsUtc - zoneOffsetMs(timeZone, estimate));
+}
+
+function zoneOffsetMs(timeZone: string, instant: number): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    }).formatToParts(instant);
+    const part = (type: string) => Number(parts.find(entry => entry.type === type)?.value);
+    const local = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
+    return local - Math.floor(instant / 1000) * 1000;
+  } catch {
+    return 0;
+  }
+}
+
 export function localHourAndDay(timeZone: string, now: Date): { hour: number; day: BusinessHoursDay } {
   try {
     const parts = new Intl.DateTimeFormat("en-US", {

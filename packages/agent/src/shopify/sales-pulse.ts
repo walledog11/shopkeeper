@@ -46,11 +46,15 @@ export function summarizeOrders(orders: ShopifyOrder[]): OrderWindowSummary {
   return { orderCount, revenueTotal, currency };
 }
 
+/**
+ * `complete` is false when the window held more orders than the pages read, so
+ * the count and revenue are a floor rather than the total.
+ */
 export async function summarizeOrdersInWindow(
   ctx: ShopifyContext,
   window: OrderWindowBounds,
   options: { maxPages?: number; timeoutMs?: number } = {},
-): Promise<OrderWindowSummary> {
+): Promise<OrderWindowSummary & { complete: boolean }> {
   const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const collected: ShopifyOrder[] = [];
@@ -68,7 +72,7 @@ export async function summarizeOrdersInWindow(
     if (!after) break;
   }
 
-  return summarizeOrders(collected);
+  return { ...summarizeOrders(collected), complete: after === null };
 }
 
 export function shiftWindowByDays(window: OrderWindowBounds, days: number): OrderWindowBounds {
