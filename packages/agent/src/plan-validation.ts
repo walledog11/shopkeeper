@@ -5,6 +5,7 @@ import { shouldBlockCreateRefundForAlreadyRefundedOrder } from "./planner-safety
 import { customerMessageCallCount } from "./proposal-communication.js";
 import { bindReplyPlaceholders, hasReplyPlaceholders } from "./reply-placeholders.js";
 import { TOOL_CATEGORIES, parseToolInput } from "./tools/registry/index.js";
+import type { AgentToolDefinition } from "./tools/registry/types.js";
 import type {
   PlanValidation,
   PlanValidationIssue,
@@ -42,6 +43,8 @@ export function validatePlan(params: {
   unnamedTargetIds?: ReadonlySet<string>;
   /** Refunds and cancellations Shopify refused to price, so the card has no amount to approve. */
   refusedQuoteIds?: ReadonlySet<string>;
+  /** The host's own tools in the plan, which parse with their own definitions. */
+  moduleTools?: Record<string, AgentToolDefinition>;
 }): PlanValidation {
   const { ctx, rawToolCalls, readResults } = params;
   const issues: PlanValidationIssue[] = [];
@@ -55,7 +58,9 @@ export function validatePlan(params: {
     }
 
     try {
-      parseToolInput(toolCall.name, toolCall.input);
+      const module = params.moduleTools?.[toolCall.name];
+      if (module) module.parse(toolCall.input);
+      else parseToolInput(toolCall.name, toolCall.input);
     } catch {
       issues.push(issue("invalid_tool_input", toolCall));
     }
@@ -93,7 +98,9 @@ export function validatePlan(params: {
     if (params.refusedQuoteIds?.has(toolCall.id)) issues.push(issue("quote_refused", toolCall));
   }
 
-  const hasAction = rawToolCalls.some((toolCall) => TOOL_CATEGORIES[toolCall.name] === "action");
+  const hasAction = rawToolCalls.some((toolCall) => (
+    (params.moduleTools?.[toolCall.name]?.category ?? TOOL_CATEGORIES[toolCall.name]) === "action"
+  ));
   if (!hasAction) {
     const orphanNote = rawToolCalls.find((toolCall) => toolCall.name === "add_internal_note");
     if (orphanNote) issues.push(issue("orphan_internal_note", orphanNote));

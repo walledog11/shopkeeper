@@ -41,9 +41,8 @@ import {
   orderEditApprovalLineItems,
   returnApprovalLineItems,
 } from "./shopify/approval-line-items.js";
-import { quotePartialRefundForApproval } from "./shopify/partial-refunds.js";
-import { quoteFullRefundForApproval } from "./shopify/refunds.js";
-import { quoteCancellationForApproval } from "./shopify/order-cancellation.js";
+import { quoteWriteForApproval } from "./approval-quotes.js";
+import type { AgentToolDefinition } from "./tools/registry/types.js";
 import { isShopifyRefusal } from "./shopify/client.js";
 import { ShopifyInputError } from "./shopify/validation.js";
 import { enforceSpendCap } from "./spend.js";
@@ -52,10 +51,7 @@ import {
   selectAgentTools,
   AWAIT_ORDER_VERIFICATION_TOOL,
   ToolInputValidationError,
-  type CancelOrderInput,
   type CreateExchangeInput,
-  type CreatePartialRefundInput,
-  type CreateRefundInput,
   type CreateReturnInput,
   type EditShopifyOrderInput,
 } from "./tools/registry/index.js";
@@ -189,15 +185,8 @@ async function bindProviderApprovalFacts(
       throw error;
     }
     try {
-      if (call.name === "create_refund") {
-        return { ...call, input: await quoteFullRefundForApproval(parsed as CreateRefundInput, shopify) };
-      }
-      if (call.name === "cancel_order") {
-        return { ...call, input: await quoteCancellationForApproval(parsed as CancelOrderInput, shopify) };
-      }
-      if (call.name === "create_partial_refund") {
-        return { ...call, input: await quotePartialRefundForApproval(parsed as CreatePartialRefundInput, shopify) };
-      }
+      const quoted = await quoteWriteForApproval(call.name, parsed, shopify);
+      if (quoted) return { ...call, input: quoted };
     } catch (error) {
       // Shopify's answer rules the step out: the order can't be priced as it
       // stands, or Shopify refused the request itself. Planning again gets the
@@ -692,13 +681,14 @@ export function planWrittenDraft(
   ctx: AgentContext,
   instruction: string,
   rawToolCalls: AgentPlan["rawToolCalls"],
+  moduleTools?: Record<string, AgentToolDefinition>,
 ): AgentPlan {
   const communication = deriveProposalCommunication(rawToolCalls, ctx.thread);
   return {
     instruction,
-    steps: buildPlanSteps(rawToolCalls),
+    steps: buildPlanSteps(rawToolCalls, moduleTools),
     rawToolCalls,
-    validation: validatePlan({ ctx, instruction, rawToolCalls, singleCustomerMessage: true }),
+    validation: validatePlan({ ctx, instruction, rawToolCalls, singleCustomerMessage: true, moduleTools }),
     routingEvidence: { classifierState: "not_applicable", codes: [] },
     ...(communication ? { communication } : {}),
   };

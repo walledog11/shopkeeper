@@ -209,11 +209,20 @@ export function storeCalendarDate(timeZone: string, now: Date): StoreCalendarDat
 
 /** The instant a calendar date begins in the store's timezone. */
 export function storeDateStart(timeZone: string, date: StoreCalendarDate): Date {
-  const midnightAsUtc = Date.UTC(date.year, date.month - 1, date.day);
+  return storeLocalInstant(timeZone, date, { hour: 0, minute: 0 });
+}
+
+/** The instant a local date and time occurs in the store's timezone. */
+export function storeLocalInstant(
+  timeZone: string,
+  date: StoreCalendarDate,
+  time: { hour: number; minute: number },
+): Date {
+  const localAsUtc = Date.UTC(date.year, date.month - 1, date.day, time.hour, time.minute);
   // A zone's offset can change across a daylight-saving switch, so it is
-  // measured again at the first estimate of local midnight.
-  const estimate = midnightAsUtc - zoneOffsetMs(timeZone, midnightAsUtc);
-  return new Date(midnightAsUtc - zoneOffsetMs(timeZone, estimate));
+  // measured again at the first estimate of the local time.
+  const estimate = localAsUtc - zoneOffsetMs(timeZone, localAsUtc);
+  return new Date(localAsUtc - zoneOffsetMs(timeZone, estimate));
 }
 
 function zoneOffsetMs(timeZone: string, instant: number): number {

@@ -1,6 +1,8 @@
 import type { PlanStep, RawToolCall } from "./types.js";
 import { PLAN_STEP_LABELS, TOOL_CATEGORIES } from "./tools/registry/index.js";
+import type { AgentToolDefinition } from "./tools/registry/types.js";
 import { lineItemWriteSentence } from "./line-item-display.js";
+import { formatMoney } from "./money.js";
 
 function describeTool(name: string, input: unknown): string {
   const lineItemSentence = lineItemWriteSentence(name, input);
@@ -24,8 +26,13 @@ function describeTool(name: string, input: unknown): string {
     }
     case "create_refund":
       return a.amount ? `Refund $${a.amount}` : "Refund the whole order";
-    case "cancel_order":
-      return `Cancel the order and refund the payment${a.reason ? ` (${a.reason})` : ""}`;
+    case "cancel_order": {
+      const reason = a.reason ? ` (${a.reason})` : "";
+      if (typeof a.approval_amount !== "string") return `Cancel the order and refund the payment${reason}`;
+      return Number(a.approval_amount) > 0
+        ? `Cancel the order and refund ${formatMoney(a.approval_amount, typeof a.approval_currency === "string" ? a.approval_currency : null, { exact: true })}${reason}`
+        : `Cancel the order, with nothing to refund${reason}`;
+    }
     case "create_shopify_order": {
       const items = (a.line_items as { title?: string; variant_id?: string; quantity: number }[] ?? [])
         .map(li => `${li.quantity}x ${li.title ?? `variant ${li.variant_id}`}`)
@@ -74,15 +81,27 @@ function describeTool(name: string, input: unknown): string {
   }
 }
 
-export function buildPlanSteps(rawToolCalls: RawToolCall[]): PlanStep[] {
-  return rawToolCalls.flatMap((tc) => (
-    TOOL_CATEGORIES[tc.name] !== "read" ? [{
+// The change a held write makes, as the runtime bound it for approval.
+function boundChange(input: unknown): string | null {
+  const change = (input as { approval_change?: unknown } | null)?.approval_change;
+  return typeof change === "string" && change.trim() ? change : null;
+}
+
+/** `moduleTools` names the host's own tools in a plan, such as an operator's sale. */
+export function buildPlanSteps(
+  rawToolCalls: RawToolCall[],
+  moduleTools?: Record<string, AgentToolDefinition>,
+): PlanStep[] {
+  return rawToolCalls.flatMap((tc) => {
+    const module = moduleTools?.[tc.name];
+    const category = module?.category ?? TOOL_CATEGORIES[tc.name];
+    return category !== "read" ? [{
       id: tc.id,
       tool: tc.name,
-      label: PLAN_STEP_LABELS[tc.name] ?? tc.name.replace(/_/g, " "),
-      description: describeTool(tc.name, tc.input),
-      category: TOOL_CATEGORIES[tc.name] ?? "internal",
+      label: module?.labels.planStep ?? PLAN_STEP_LABELS[tc.name] ?? tc.name.replace(/_/g, " "),
+      description: boundChange(tc.input) ?? describeTool(tc.name, tc.input),
+      category: category ?? "internal",
       enabled: true,
-    }] : []
-  ));
+    }] : [];
+  });
 }

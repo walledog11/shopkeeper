@@ -34,6 +34,7 @@ interface DefineToolOptions<TFields extends FieldMap, TName extends string> {
     categoryPermission?: boolean;
   };
   execute: AgentToolDefinition<InputFromFields<NoInfer<TFields>>, TName>["execute"];
+  describeHeldChange?: AgentToolDefinition<InputFromFields<NoInfer<TFields>>, TName>["describeHeldChange"];
 }
 
 export class ToolInputValidationError extends Error {
@@ -178,5 +179,6 @@ export function defineTool<const TName extends string, const TFields extends Fie
     merchantFollowUp: definition.merchantFollowUp ?? null,
     completesMerchantFollowUp: definition.completesMerchantFollowUp ?? null,
     execute: definition.execute,
+    ...(definition.describeHeldChange ? { describeHeldChange: definition.describeHeldChange } : {}),
   };
 }

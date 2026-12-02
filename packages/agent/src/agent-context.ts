@@ -2,6 +2,7 @@ import type { ClassifierSignals, RequestFacts } from "./classifier-signals.js";
 import type { BillableModelUsage } from "./model-cost.js";
 import type { MerchantPreferenceSummary } from "./merchant-preferences.js";
 import type { ToolResult } from "./tools/result.js";
+import type { RawToolCall } from "./types.js";
 import type {
   AddInternalNoteInput,
   AwaitCustomerPhotoInput,
@@ -333,4 +334,6 @@ export type ApprovedMessageWithheld = "approved_action_failed" | "placeholder_un
 export interface AgentResult {
   summary: string;
   actionsPerformed: ActionEntry[];
+  /** Writes the turn held for the merchant's yes, bound as they will run. */
+  heldForYes?: RawToolCall[];
 }

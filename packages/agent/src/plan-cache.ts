@@ -99,7 +99,12 @@ export async function commitThreadPlanCacheIfCurrent(params: {
         WHERE thread."id" = ${params.threadId}::uuid
           AND thread."organization_id" = ${params.orgId}::uuid
           ${claimHeld}
-          AND NOT EXISTS (SELECT 1 FROM "messages" AS newer WHERE ${conversation})
+          -- A merchant's own thread has no customer message a draft answers:
+          -- their writes held for a yes are current until replaced.
+          AND (
+            thread."channel_type"::text = 'operator'
+            OR NOT EXISTS (SELECT 1 FROM "messages" AS newer WHERE ${conversation})
+          )
       `)
     : await client.$executeRaw(Prisma.sql`
         UPDATE "threads" AS thread

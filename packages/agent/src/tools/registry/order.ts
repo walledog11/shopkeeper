@@ -115,6 +115,7 @@ export const ORDER_TOOL_DEFINITIONS = [
       refundAmountLimits: true,
       dailyRefundSpendLimit: "input",
       damageEvidence: true,
+      waitsForYes: true,
     },
     execute: async (input, ctx, _settings, deps) => {
       const shopify = requireShopify(ctx);
@@ -143,6 +144,7 @@ export const ORDER_TOOL_DEFINITIONS = [
       // before the refund is committed - which is what `"provider"` says.
       dailyRefundSpendLimit: "provider",
       damageEvidence: true,
+      waitsForYes: true,
     },
     execute: async (input, ctx, settings, deps) => {
       const shopify = requireShopify(ctx);
@@ -164,6 +166,7 @@ export const ORDER_TOOL_DEFINITIONS = [
     planStepLabel: "Cancel order and refund payment",
     policy: {
       cancellationDisabled: true,
+      waitsForYes: true,
     },
     execute: async (input, ctx, _settings, deps) => {
       const shopify = requireShopify(ctx);
@@ -319,6 +322,7 @@ export const ORDER_TOOL_DEFINITIONS = [
       refundAmountLimits: true,
       dailyRefundSpendLimit: "input",
       damageEvidence: true,
+      waitsForYes: true,
     },
     execute: async (input, ctx, _settings, deps) => {
       const shopify = requireShopify(ctx);

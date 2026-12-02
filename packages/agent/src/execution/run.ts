@@ -85,6 +85,7 @@ export async function executeCurrentCachedHomePlan(params: CachedPlanExecutionPa
       ...(approvedCommunication ? { approvedCommunication } : {}),
       ...(merchantAnswers ? { merchantAnswers } : {}),
       ...(approval ? { approval } : {}),
+      ...(params.moduleTools ? { moduleTools: params.moduleTools } : {}),
     }, deps);
     terminalExecutionStatus = terminalStatusForResult(result);
     if (executionId && claimToken) {

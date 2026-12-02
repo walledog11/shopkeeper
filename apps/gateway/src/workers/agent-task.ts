@@ -14,6 +14,7 @@ import { QUEUE } from '../constants.js';
 import logger from '../logger.js';
 import { getContext, loadLiveOperatorContext, normalizeApprovedToolCalls } from '../operator-context.js';
 import { runOperatorFreeFormTurn } from '../message-handlers/operator/operator-free-form-turn.js';
+import { settleHeldWrites } from '../message-handlers/operator/held-writes.js';
 import { runWithheldMessageFollowUp } from '../message-handlers/support-plan/withheld-message-follow-up.js';
 import type { AgentTaskJobData } from '../types.js';
 import { registerJobFailureLogging } from './failure.js';
@@ -204,6 +205,19 @@ export async function processAgentTaskJob(data: AgentTaskJobData, enqueuedAt?: n
       const question = after.pendingQuestion?.threadId === claimed.task.threadId ? after.pendingQuestion : null;
       const plan = after.pendingPlans.find((pending) => pending.threadId === claimed.task.threadId);
       const hasUnknownOutcome = result.actionsPerformed.some((action) => action.status === 'unknown');
+      if (result.heldForYes?.length && !hasUnknownOutcome) {
+        const parked = await settleHeldWrites({
+          ...claim,
+          requestId: request.id,
+          threadId: claimed.task.threadId,
+          memberKey,
+          instruction: request.normalizedInstruction,
+          runtimeVersion: claimed.task.runtimeVersion,
+          held: result.heldForYes,
+        });
+        if (!parked) throw new Error('Task claim was lost before its result could be recorded.');
+        return { summary: result.summary };
+      }
       const settlement: TaskSettlement = hasUnknownOutcome
         ? { status: 'reconciling', failureCode: 'unknown_provider_outcome' }
         : question

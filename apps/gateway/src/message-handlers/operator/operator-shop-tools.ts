@@ -16,8 +16,12 @@ import {
   createFlashSale,
   endFlashSale,
   listFlashSales,
+  loadVariantPrices,
   setVariantPrices,
+  ShopifyInputError,
 } from '@shopkeeper/agent/shopify';
+import { formatMoney } from '@shopkeeper/agent/money';
+import { storeLocalInstant, storeTimeZone } from '@shopkeeper/agent/settings';
 import {
   grantCoversScopes,
   recordedShopifyScopes,
@@ -103,6 +107,43 @@ function shopScopeRejection(
   return { ...result, receipt };
 }
 
+const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$/;
+
+// The merchant names a sale's end in their store's own time; Shopify takes an
+// instant. Read again when the approved sale starts, so a later yes still ends
+// it when they said.
+function saleEnd(raw: string, timeZone: string): Date {
+  const match = LOCAL_DATE_TIME.exec(raw.trim());
+  if (!match) throw new ShopifyInputError('ends_at must be a date and time such as 2026-12-06T23:59.');
+  const [year, month, day, hour, minute] = match.slice(1).map(Number) as [number, number, number, number, number];
+  const end = storeLocalInstant(timeZone, { year, month, day }, { hour, minute });
+  if (end.getTime() <= Date.now()) {
+    throw new ShopifyInputError('That end has already passed, so nothing was started.');
+  }
+  return end;
+}
+
+function endLabel(end: Date, timeZone: string): string {
+  const format = (zone: string) => new Intl.DateTimeFormat('en-US', {
+    timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  }).format(end);
+  try {
+    return format(timeZone);
+  } catch {
+    return format('UTC');
+  }
+}
+
+function variantGid(id: string): string {
+  return id.startsWith('gid://') ? id : `gid://shopify/ProductVariant/${id}`;
+}
+
+async function requireShopContext(organizationId: string): Promise<ShopContext> {
+  const shop = await loadShopContext(organizationId);
+  if (!shop) throw new ShopifyInputError('no Shopify integration is connected.');
+  return shop;
+}
+
 export function buildOperatorShopTools(
   params: { organizationId: string },
 ): Record<string, AgentToolDefinition> {
@@ -111,12 +152,13 @@ export function buildOperatorShopTools(
   const createFlashSaleTool = defineTool({
     name: 'create_flash_sale',
     description:
-      'Start a time-limited sale. Set applies_to to "entire_catalog" for a storewide sale — one discount covering every product, so it needs no variant list — or to "variants" to name individual variants. Every sale expires: give the duration in hours. Prices are never edited, so ending the sale restores them exactly, whatever it covered. For the variants form, use get_inventory_status or search_shopify_products first to resolve variant IDs. Unless the merchant has already named the sale, ask whether they want to name it before starting it; if they do not, omit name.',
+      'Start a time-limited sale. Set applies_to to "entire_catalog" for a storewide sale — one discount covering every product, so it needs no variant list — or to "variants" to name individual variants. Every sale expires: give its end as a date and time in the store\'s timezone. Prices are never edited, so ending the sale restores them exactly, whatever it covered. For the variants form, use get_inventory_status or search_shopify_products first to resolve variant IDs. Unless the merchant has already named the sale, ask whether they want to name it before starting it; if they do not, omit name.',
     fields: {
       applies_to: stringArg('What the sale covers: "entire_catalog" for every product in the store, or "variants" for a named list.', { required: true, enum: ['entire_catalog', 'variants'] }),
       variant_ids: stringArg('Comma-separated Shopify variant IDs, each either the bare number or the full gid. Required when applies_to is "variants"; omit it for a storewide sale.'),
       discount_percentage: numberArg('Percent off, 1-100.', { required: true }),
-      duration_hours: numberArg('How many hours the sale runs before Shopify ends it.', { required: true }),
+      ends_at: stringArg('When the sale ends, in the store\'s timezone, as "2026-12-06T23:59". Midnight at the end of a day is 00:00 on the next day.', { required: true }),
+      approval_change: stringArg('Runtime-supplied account of the change, for approval.', { runtimeOnly: true }),
       name: stringArg('The merchant\'s name for the sale, which shoppers see at checkout. Omitted, the sale gets a generic name such as "20% off everything".'),
     },
     category: 'action',
@@ -124,8 +166,23 @@ export function buildOperatorShopTools(
     capabilities: [],
     requiredScopes: FLASH_SALE_SCOPES,
     requiredReceiptVersion: 1,
+    policy: { waitsForYes: true },
     ...OPERATOR_TOOL_LABELS.create_flash_sale,
-    execute: async (input: { applies_to: FlashSaleScope; variant_ids?: string; discount_percentage: number; duration_hours: number; name?: string }, ctx) => {
+    describeHeldChange: async (input, _ctx, settings) => {
+      const timeZone = storeTimeZone(settings);
+      const end = saleEnd(input.ends_at, timeZone);
+      let covers = 'everything in the store';
+      if (input.applies_to === 'variants') {
+        const ids = (input.variant_ids ?? '').split(',').map((id) => id.trim()).filter(Boolean).map(variantGid);
+        if (ids.length === 0) throw new ShopifyInputError('name the variants the sale covers.');
+        const { variants } = await loadVariantPrices((await requireShopContext(organizationId)).shopify, ids);
+        if (variants.length !== ids.length) throw new ShopifyInputError('some of those variants are not in this store.');
+        covers = variants.map((variant) => variant.title ?? variant.variantId).join(', ');
+      }
+      const title = input.name?.trim() ? `"${input.name.trim()}"` : 'a sale';
+      return `Start ${title}: ${input.discount_percentage}% off ${covers}, from your yes until ${endLabel(end, timeZone)}`;
+    },
+    execute: async (input: { applies_to: FlashSaleScope; variant_ids?: string; discount_percentage: number; ends_at: string; name?: string }, ctx, settings) => {
       const shop = await loadShopContext(organizationId);
       if (!shop) return toolError('Error: no Shopify integration connected.');
       const executionShopify = withExecutionIdentity(shop.shopify, ctx.shopify ?? undefined);
@@ -139,12 +196,19 @@ export function buildOperatorShopTools(
           missingScopeError(shop.grantedScopes, requiredScopes),
         );
       }
+      let endsAt: Date;
+      try {
+        endsAt = saleEnd(input.ends_at, storeTimeZone(settings));
+      } catch (error) {
+        if (error instanceof ShopifyInputError) return toolPolicyBlock(`Error: ${error.message}`);
+        throw error;
+      }
       const variantIds = (input.variant_ids ?? '').split(',').map((id) => id.trim()).filter(Boolean);
       const payload: CreateFlashSaleInput = {
         applies_to: input.applies_to,
         ...(variantIds.length > 0 ? { variant_ids: variantIds } : {}),
         discount_percentage: input.discount_percentage,
-        duration_hours: input.duration_hours,
+        ends_at: endsAt.toISOString(),
         ...(input.name ? { name: input.name } : {}),
       };
       return createFlashSale(payload, executionShopify);
@@ -187,13 +251,22 @@ export function buildOperatorShopTools(
       'End one running sale immediately by its Shopify automatic discount ID. Use list_flash_sales first if you do not know the ID. Ending a sale restores the original prices exactly, because no price was ever changed.',
     fields: {
       flash_sale_id: stringArg('The Shopify automatic discount ID to end.', { required: true, nonBlank: true }),
+      approval_change: stringArg('Runtime-supplied account of the change, for approval.', { runtimeOnly: true }),
     },
     category: 'action',
     group: 'product',
     capabilities: [],
     requiredScopes: FLASH_SALE_SCOPES,
     requiredReceiptVersion: 1,
+    policy: { waitsForYes: true },
     ...OPERATOR_TOOL_LABELS.end_flash_sale,
+    describeHeldChange: async (input) => {
+      const raw = input.flash_sale_id.trim();
+      const running = await listFlashSales((await requireShopContext(organizationId)).shopify);
+      const sale = running.find((entry) => entry.id === raw || entry.id.endsWith(`/${raw}`));
+      if (!sale) throw new ShopifyInputError('no running sale has that ID.');
+      return `End "${sale.title}" now, which puts its prices back to normal`;
+    },
     execute: async (input: EndFlashSaleInput, ctx) => {
       const shop = await loadShopContext(organizationId);
       if (!shop) return toolError('Error: no Shopify integration connected.');
@@ -215,13 +288,29 @@ export function buildOperatorShopTools(
       'Permanently change the price of specific variants. Each variant is named with its own new price, as "variantId=price" pairs, and the previous prices come back in the result — call list_recent_changes to read them again later rather than recalling them. That record is the only way back, which is why a collection or the whole catalog cannot be repriced in one call the way a sale can cover one: undoing it is a second bulk write that can half-fail. For a temporary markdown use create_flash_sale instead — it expires on its own and needs no undo.',
     fields: {
       prices: stringArg('Comma-separated variantId=price pairs. The variant ID may be the bare number or the full gid, e.g. "1234567=19.99" or "gid://shopify/ProductVariant/1234567=19.99".', { required: true }),
+      approval_change: stringArg('Runtime-supplied account of the change, for approval.', { runtimeOnly: true }),
     },
     category: 'action',
     group: 'product',
     capabilities: [],
     requiredScopes: REPRICE_SCOPES,
     requiredReceiptVersion: 1,
+    policy: { waitsForYes: true },
     ...OPERATOR_TOOL_LABELS.set_variant_prices,
+    describeHeldChange: async (input) => {
+      const parsed = parsePricePairs(input.prices);
+      if ('error' in parsed) throw new ShopifyInputError(parsed.error.replace(/^Error: /, ''));
+      const ids = parsed.prices.map((entry) => variantGid(entry.variant_id));
+      const { currency, variants } = await loadVariantPrices((await requireShopContext(organizationId)).shopify, ids);
+      const byId = new Map(variants.map((variant) => [variant.variantId, variant]));
+      const changes = parsed.prices.map((entry, index) => {
+        const variant = byId.get(ids[index]!);
+        if (!variant) throw new ShopifyInputError(`variant ${entry.variant_id} is not in this store.`);
+        const from = variant.price ? ` from ${formatMoney(variant.price, currency, { exact: true })}` : '';
+        return `${variant.title ?? entry.variant_id}${from} to ${formatMoney(entry.price, currency, { exact: true })}`;
+      });
+      return `Change the price of ${changes.join('; ')}`;
+    },
     execute: async (input: { prices: string }, ctx) => {
       const shop = await loadShopContext(organizationId);
       if (!shop) return toolError('Error: no Shopify integration connected.');

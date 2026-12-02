@@ -11,6 +11,7 @@ import { merchantAnswerSlots } from "./reply-placeholders.js";
 import { checkStaticToolPolicy } from "./tools/static-policy.js";
 import { isEscalationEvidence } from "./routing-evidence.js";
 import { AWAIT_CUSTOMER_PHOTO_TOOL, AWAIT_ORDER_VERIFICATION_TOOL, TOOL_CATEGORIES } from "./tools/registry/index.js";
+import type { AgentToolDefinition } from "./tools/registry/types.js";
 import type {
   AgentPlan,
   ClassifierAlignmentState,
@@ -51,6 +52,12 @@ export interface AutonomyContext {
   threadEscalated?: boolean
   allowMutativeAutoExecute?: boolean
   classifierState?: ClassifierAlignmentState
+  /** The host's own tools in the plan, which carry their own category. */
+  moduleTools?: Record<string, AgentToolDefinition>
+}
+
+function categoryOf(name: string, context: AutonomyContext) {
+  return context.moduleTools?.[name]?.category ?? TOOL_CATEGORIES[name]
 }
 
 interface VerdictBase {
@@ -155,9 +162,9 @@ function escalationText(toolCall: RawToolCall | null): string | null {
   return typeof reason === "string" && reason.trim() ? reason.trim() : null;
 }
 
-function executableCalls(plan: AgentPlan): RawToolCall[] {
+function executableCalls(plan: AgentPlan, context: AutonomyContext): RawToolCall[] {
   return plan.rawToolCalls.filter((toolCall) => {
-    const category = TOOL_CATEGORIES[toolCall.name];
+    const category = categoryOf(toolCall.name, context);
     return Boolean(category && EXECUTABLE_CATEGORIES.has(category));
   });
 }
@@ -201,7 +208,7 @@ export function decideAutonomy(
     };
   }
 
-  const calls = executableCalls(plan);
+  const calls = executableCalls(plan, context);
   const resolved = resolveAgentSettings(settings ?? null);
   const staticPolicyBlocked = calls.some(
     (call) => checkStaticToolPolicy(call.name, call.input, resolved).blocked,
@@ -274,7 +281,7 @@ export function decideAutonomy(
     return { kind: "needs_review", reasons: ["merchant_answer_blank"], approvalAllowed: true, toolCalls: calls };
   }
 
-  const mutativeCalls = plan.rawToolCalls.filter((call) => TOOL_CATEGORIES[call.name] === "action");
+  const mutativeCalls = plan.rawToolCalls.filter((call) => categoryOf(call.name, context) === "action");
   if (mutativeCalls.length > 0) {
     if (!TIERS_THAT_AUTO_EXECUTE.has(resolved.autonomyTier ?? "guarded")) {
       return { kind: "needs_review", reasons: ["tier_requires_review"], approvalAllowed: true, toolCalls: calls };

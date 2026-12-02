@@ -68,6 +68,7 @@ export {
   endFlashSale,
   listFlashSales,
   loadSaleVariants,
+  loadVariantPrices,
   readFlashSales,
   type FlashSaleSummary,
   type SaleVariant,
@@ -131,3 +132,4 @@ export {
 export {
   getOrderTracking,
 } from "./tracking.js";
+export { ShopifyInputError } from "./validation.js";

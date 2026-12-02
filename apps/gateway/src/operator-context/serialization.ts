@@ -39,6 +39,8 @@ export interface PendingPlan {
   requestDisplay?: RequestDisplay;
   /** The complete draft, or the photos it was made on, could not be shown on the phone. */
   needsThreadReview?: boolean;
+  /** Writes the merchant texted, held on their own thread for their yes; no customer is involved. */
+  heldForYes?: true;
 }
 
 export function isPendingPlanInvalid(plan: Pick<PendingPlan, 'validation'>): boolean {
@@ -246,6 +248,7 @@ function readPendingPlan(value: unknown): PendingPlan | null {
     ...(validation ? { validation } : {}),
     ...(requestDisplay ? { requestDisplay } : {}),
     ...(value.needsThreadReview === true ? { needsThreadReview: true } : {}),
+    ...(value.heldForYes === true ? { heldForYes: true as const } : {}),
     rawToolCalls: value.rawToolCalls
       .map(readToolCall)
       .filter((toolCall): toolCall is ToolCall => toolCall !== null),
