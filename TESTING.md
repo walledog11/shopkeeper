@@ -62,6 +62,16 @@ Unit tests must not need Postgres, Redis, Playwright, provider credentials or ne
   can be denied the Postgres socket. That is inconclusive, not a failure — rerun with
   local access or in CI.
 
+## Merchant texts (`simulate:operator`)
+
+`npm run simulate:operator` texts the agent the way a merchant does on iMessage, against
+the local demo store, and checks each outcome: what ran, what is held for their yes, what
+was drafted for approval, and what the reply shows. It makes its own workspace and starts
+its own gateway worker, so stop `npm run dev` first. It needs local Postgres and Redis and
+a real `ANTHROPIC_API_KEY`, and spends about $0.35 a run. Run it before opening an
+agent-path PR and put its report in the PR; a check that fails is a finding, not a flake
+to rerun past.
+
 ## Agent evals (paid — run only when asked)
 
 The live-model harness is `apps/dashboard/src/lib/agent/__evals__`: JSON fixtures, a

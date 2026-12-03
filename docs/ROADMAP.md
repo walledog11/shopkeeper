@@ -14,28 +14,27 @@ Last updated: 2026-12-03.
 In order. Every item is checked by using the app, with screenshots or agent transcripts
 in the PR.
 
-1. **Texted writes wait for yes** (decision below; built, runtime decision R). A sale,
-   price change, refund or cancellation asked for by text shows the exact change (amount,
-   products, order, end time and time zone) and runs only on yes; a sale ends at the time
-   the merchant names. Two model habits for item 2 to check: it sometimes asks "shall I?"
-   before holding the change, and after a refused refund it sometimes offers to cancel
-   instead. A held gift card shows its amount but not who gets it. Closes when each case
-   runs that way in item 2 and the gift card names its recipient.
-2. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
-   demo store (the ten from 2026-11-28 plus a close and a refund approval), run before
-   every agent-path PR. Closes when it runs green and reproduces item 1.
+1. **Two habits left in texted writes**, each failing `simulate:operator` in some runs.
+   About one held reply in six repeats the approval line in the agent's own words: the
+   operator thread stores the runtime's "Reply yes to run this: …" inside the agent's
+   message, so history shows it as the agent's, and a prompt line didn't stop it. Store
+   the two apart on the message (a migration) and show history the line as the
+   runtime's. And when the one order that fits looks off (a damage claim on an order
+   Shopify shows unshipped, as when a merchant ships without marking it fulfilled), the
+   agent sometimes asks which order instead of holding the refund and saying what looks
+   off (one of the last three runs). Closes when `simulate:operator` passes three runs
+   in a row.
+2. **A held gift card names who gets it.** Every other write texted to the agent holds
+   with its exact change and runs only on yes (`simulate:operator` checks each), but a
+   held gift card shows its amount and not its recipient. Closes when the held card
+   names the recipient and `simulate:operator` texts one.
 3. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
-   token limit; the dashboard panel didn't reproduce it. Build a local iMessage harness
-   (signed webhook in, captured replies out) and replay the founder's exact text. Spectrum
-   can't build here without Photon's network, so a signed webhook can't be parsed locally;
-   a text injected at `ingestAndEnqueueOperatorEvent` runs the worker's iMessage turn and
-   records its reply. Closes when that text gets one answer.
-4. **Text JOIN to get on the waitlist.** A sender with no workspace who texts JOIN to the
-   iMessage line gets a fixed script (email, store link, where customers message,
-   messages a week) saved as a waitlist entry, and the founder can continue the thread.
-   The number goes in outreach; the landing page stays as it is (decision below). Closes
-   when a new number texts JOIN and the entry appears.
-5. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
+   token limit; the dashboard panel didn't reproduce it. `simulate:operator` is the local
+   harness: it injects a text at `ingestAndEnqueueOperatorEvent` and the worker runs its
+   iMessage turn (Spectrum can't build here without Photon's network, so a signed webhook
+   can't be parsed locally). Replay the founder's exact text through it. Closes when that
+   text gets one answer.
+4. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
    card, settings), from the founder's issue list. The cloud environment needs a Clerk
    dev instance for the dashboard to hydrate there. Closes when each job works on a phone.
 
@@ -195,6 +194,7 @@ Resumes with the first real merchant.
 
 | Trigger | Work |
 | --- | --- |
+| Pilot installs open | Text JOIN to the iMessage line: a fixed script saves a waitlist entry, then the setup link goes out in that thread, which becomes the merchant's line to Shopkeeper. Before then a link to the waitlist form does the same job, and the founder doesn't follow up by text |
 | A merchant asks for account binding | Storefront chat Customer Account OAuth (blockers in the storefront doc) |
 | A merchant asks to change a line quantity | Quantity edits in `edit_shopify_order` |
 | The first merchant chooses email forwarding | Verify their sending domain in Postmark |
