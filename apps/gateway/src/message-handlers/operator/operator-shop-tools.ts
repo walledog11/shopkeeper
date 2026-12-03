@@ -86,10 +86,13 @@ function withExecutionIdentity(
   };
 }
 
-function shopScopeRejection(
+// A definite refusal, receipted when the runtime gave the call an identity:
+// without the receipt an approved write that refused reads as an unknown outcome.
+function shopRejection(
   shopify: ShopifyContext,
   tool: 'create_flash_sale' | 'end_flash_sale' | 'set_variant_prices',
   message: string,
+  code: string,
 ): ReturnType<typeof toolPolicyBlock> {
   const result = toolPolicyBlock(message);
   if (!shopify.operationId || !shopify.executionId) return result;
@@ -102,7 +105,7 @@ function shopScopeRejection(
     observedAt: new Date().toISOString(),
     providerReference: null,
     outcome: 'rejected',
-    code: 'missing_shopify_scope',
+    code,
   };
   return { ...result, receipt };
 }
@@ -190,17 +193,20 @@ export function buildOperatorShopTools(
         ? VARIANT_FLASH_SALE_SCOPES
         : FLASH_SALE_SCOPES;
       if (!grantCoversScopes(shop.grantedScopes, requiredScopes)) {
-        return shopScopeRejection(
+        return shopRejection(
           executionShopify,
           'create_flash_sale',
           missingScopeError(shop.grantedScopes, requiredScopes),
+          'missing_shopify_scope',
         );
       }
       let endsAt: Date;
       try {
         endsAt = saleEnd(input.ends_at, storeTimeZone(settings));
       } catch (error) {
-        if (error instanceof ShopifyInputError) return toolPolicyBlock(`Error: ${error.message}`);
+        if (error instanceof ShopifyInputError) {
+          return shopRejection(executionShopify, 'create_flash_sale', `Error: ${error.message}`, 'invalid_sale_end');
+        }
         throw error;
       }
       const variantIds = (input.variant_ids ?? '').split(',').map((id) => id.trim()).filter(Boolean);
@@ -272,10 +278,11 @@ export function buildOperatorShopTools(
       if (!shop) return toolError('Error: no Shopify integration connected.');
       const executionShopify = withExecutionIdentity(shop.shopify, ctx.shopify ?? undefined);
       if (!grantCoversScopes(shop.grantedScopes, FLASH_SALE_SCOPES)) {
-        return shopScopeRejection(
+        return shopRejection(
           executionShopify,
           'end_flash_sale',
           missingScopeError(shop.grantedScopes, FLASH_SALE_SCOPES),
+          'missing_shopify_scope',
         );
       }
       return endFlashSale(input, executionShopify);
@@ -316,28 +323,16 @@ export function buildOperatorShopTools(
       if (!shop) return toolError('Error: no Shopify integration connected.');
       const executionShopify = withExecutionIdentity(shop.shopify, ctx.shopify ?? undefined);
       if (!grantCoversScopes(shop.grantedScopes, REPRICE_SCOPES)) {
-        return shopScopeRejection(
+        return shopRejection(
           executionShopify,
           'set_variant_prices',
           missingScopeError(shop.grantedScopes, REPRICE_SCOPES),
+          'missing_shopify_scope',
         );
       }
       const parsed = parsePricePairs(input.prices);
       if ('error' in parsed) {
-        const result = toolPolicyBlock(parsed.error);
-        if (!executionShopify.operationId || !executionShopify.executionId) return result;
-        const receipt: ReceiptV1 = {
-          version: 1,
-          operationId: executionShopify.operationId,
-          executionId: executionShopify.executionId,
-          tool: 'set_variant_prices',
-          target: { kind: 'shop', id: executionShopify.shop },
-          observedAt: new Date().toISOString(),
-          providerReference: null,
-          outcome: 'rejected',
-          code: 'invalid_variant_price_input',
-        };
-        return { ...result, receipt };
+        return shopRejection(executionShopify, 'set_variant_prices', parsed.error, 'invalid_variant_price_input');
       }
       const payload: SetVariantPricesInput = { prices: parsed.prices };
       return setVariantPrices(payload, executionShopify);

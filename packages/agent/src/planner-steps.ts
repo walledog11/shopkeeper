@@ -1,7 +1,7 @@
 import type { PlanStep, RawToolCall } from "./types.js";
 import { PLAN_STEP_LABELS, TOOL_CATEGORIES } from "./tools/registry/index.js";
 import type { AgentToolDefinition } from "./tools/registry/types.js";
-import { lineItemWriteSentence } from "./line-item-display.js";
+import { approvalOrder, lineItemWriteSentence } from "./line-item-display.js";
 import { formatMoney } from "./money.js";
 
 function describeTool(name: string, input: unknown): string {
@@ -28,10 +28,11 @@ function describeTool(name: string, input: unknown): string {
       return a.amount ? `Refund $${a.amount}` : "Refund the whole order";
     case "cancel_order": {
       const reason = a.reason ? ` (${a.reason})` : "";
-      if (typeof a.approval_amount !== "string") return `Cancel the order and refund the payment${reason}`;
+      const order = approvalOrder(input) ?? "the order";
+      if (typeof a.approval_amount !== "string") return `Cancel ${order} and refund the payment${reason}`;
       return Number(a.approval_amount) > 0
-        ? `Cancel the order and refund ${formatMoney(a.approval_amount, typeof a.approval_currency === "string" ? a.approval_currency : null, { exact: true })}${reason}`
-        : `Cancel the order, with nothing to refund${reason}`;
+        ? `Cancel ${order} and refund ${formatMoney(a.approval_amount, typeof a.approval_currency === "string" ? a.approval_currency : null, { exact: true })}${reason}`
+        : `Cancel ${order}, with nothing to refund${reason}`;
     }
     case "create_shopify_order": {
       const items = (a.line_items as { title?: string; variant_id?: string; quantity: number }[] ?? [])
@@ -82,7 +83,8 @@ function describeTool(name: string, input: unknown): string {
 }
 
 // The change a held write makes, as the runtime bound it for approval.
-function boundChange(input: unknown): string | null {
+/** The change a held write's card showed, as the runtime bound it onto the call. */
+export function boundChange(input: unknown): string | null {
   const change = (input as { approval_change?: unknown } | null)?.approval_change;
   return typeof change === "string" && change.trim() ? change : null;
 }

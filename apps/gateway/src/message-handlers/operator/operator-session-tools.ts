@@ -143,7 +143,9 @@ export function buildOperatorSessionTools(
       // impossible same-thread case rather than deadlock on it.
       const currentThreadId = (ctx as Partial<SupportContext>).thread?.id;
       if (currentThreadId && pendingPlan.threadId === currentThreadId) {
-        return notApproved(NOTHING_RAN, toolError('Error: the pending plan targets the current thread and cannot be approved from here.'));
+        return notApproved(NOTHING_RAN, toolError(pendingPlan.heldForYes
+          ? 'Error: a change held for the merchant\'s yes runs from a reply of just "yes", not from this turn. Nothing ran; ask them to reply yes.'
+          : 'Error: the pending plan targets the current thread and cannot be approved from here.'));
       }
 
       let execution: Awaited<ReturnType<typeof runApprovedPendingPlan>>;

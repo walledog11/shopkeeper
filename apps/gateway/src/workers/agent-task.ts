@@ -203,7 +203,8 @@ export async function processAgentTaskJob(data: AgentTaskJobData, enqueuedAt?: n
       // Ticket cards belong to their support tasks. A merchant's new instruction
       // must not copy another thread's waiting proposal onto its operator task.
       const question = after.pendingQuestion?.threadId === claimed.task.threadId ? after.pendingQuestion : null;
-      const plan = after.pendingPlans.find((pending) => pending.threadId === claimed.task.threadId);
+      // A held change belongs to the task that held it, as its proposal already.
+      const plan = after.pendingPlans.find((pending) => pending.threadId === claimed.task.threadId && !pending.heldForYes);
       const hasUnknownOutcome = result.actionsPerformed.some((action) => action.status === 'unknown');
       if (result.heldForYes?.length && !hasUnknownOutcome) {
         const parked = await settleHeldWrites({

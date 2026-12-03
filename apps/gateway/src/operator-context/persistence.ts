@@ -3,7 +3,7 @@ import type { Prisma as PrismaTypes } from '@prisma/client';
 import { isEscalationOnlyPlan } from '@shopkeeper/agent/autonomy';
 import type { RawToolCall } from '@shopkeeper/agent/types';
 import { getPlanExecution } from '@shopkeeper/agent/execution-ledger';
-import { readAgentPlanCacheRecordShape } from '@shopkeeper/agent/plan-cache-shape';
+import { conversationMovedPastPlan, readAgentPlanCacheRecordShape } from '@shopkeeper/agent/plan-cache-shape';
 import { hashInstruction, hashPlan } from '@shopkeeper/agent/agent-actions';
 import { getLatestConversationMessage } from '@shopkeeper/agent/thread-auth';
 import { customerFirstName } from '@shopkeeper/agent/person-name';
@@ -346,10 +346,8 @@ async function pendingPlanStaleReason(
   if (cached.lastCustomerMessageId !== plan.sourceMessageId) return 'source_message_advanced';
   if (thread?.cachedPlanMessageId !== plan.sourceMessageId) return 'source_message_advanced';
   // A merchant answering by hand writes no plan, so only the conversation
-  // shows the card is behind it; the execution claim would refuse it. On the
-  // merchant's own thread their next message is the reply to the card, so only
-  // a replaced plan outdates it there.
-  if (thread?.channelType !== 'operator' && (latest?.id ?? null) !== plan.sourceMessageId) {
+  // shows the card is behind it; the execution claim would refuse it.
+  if (conversationMovedPastPlan(thread?.channelType, latest?.id ?? null, plan.sourceMessageId)) {
     return 'source_message_advanced';
   }
   if (hashPlan(cached.plan) !== plan.planHash) return 'plan_edited';

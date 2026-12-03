@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import logger from "./logger.js";
 import type { OrgSettings } from "./types.js";
 import {
@@ -396,11 +397,18 @@ export async function executeAgentToolCall(
   const category = moduleTools?.[toolCall.name]?.category ?? TOOL_CATEGORIES[toolCall.name];
   const definition = moduleTools?.[toolCall.name] ?? getToolDefinition(toolCall.name);
   // Nothing is dispatched or journaled: the write runs, if at all, from the
-  // approval of what was held. A turn whose authority was withdrawn holds
-  // nothing; the executor refuses the call below.
-  if (input.heldForYes && !readOnly && definition?.policy.waitsForYes && !ctx.actionAuthority.block) {
+  // approval of what was held. That stands once the turn's authority is
+  // withdrawn too: holding acts on nothing, the merchant sees the exact change
+  // before any yes counts, and the executor's withdrawal check does not cover a
+  // module's own writes. The same change asked for twice is held once.
+  if (input.heldForYes && !readOnly && definition?.policy.waitsForYes) {
     const held = await bindHeldWrite(toolCall, definition, ctx, resolveAgentSettings(settings));
-    if ("call" in held) input.heldForYes.push(held.call);
+    const heldForYes = input.heldForYes;
+    if ("call" in held && !heldForYes.some((prior) => (
+      prior.name === held.call.name && isDeepStrictEqual(prior.input, held.call.input)
+    ))) {
+      heldForYes.push(held.call);
+    }
     logger.info({
       orgId: ctx.orgId,
       tool: toolCall.name,

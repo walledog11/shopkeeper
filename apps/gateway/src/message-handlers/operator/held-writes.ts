@@ -6,7 +6,7 @@ import { buildAgentPlanCacheRecord } from '@shopkeeper/agent/plan-cache';
 import { hashInstruction, hashPlan } from '@shopkeeper/agent/agent-actions';
 import { settleAgentTaskClaim, type TaskClaimIdentity } from '@shopkeeper/agent/task-ledger';
 import type { RawToolCall } from '@shopkeeper/agent/types';
-import { appendPendingPlan, normalizeApprovedToolCalls, toPendingPlanToolCalls } from '../../operator-context.js';
+import { appendPendingPlan, toPendingPlanToolCalls } from '../../operator-context.js';
 import { getOperatorPlanQueueMax } from '../../config/runtime-config.js';
 import { gatewayThreadSink } from '../support-plan/agent-thread-sink.js';
 import { buildOperatorShopTools } from './operator-shop-tools.js';
@@ -41,7 +41,8 @@ export async function settleHeldWrites(input: TaskClaimIdentity & {
   const cache = buildAgentPlanCacheRecord({
     instruction: input.instruction, lastCustomerMessageId: null, settings, plan,
   });
-  const rawToolCalls = toPendingPlanToolCalls(cache.plan.rawToolCalls);
+  // The proposal is the cached plan's own bundle, so its hash is the card's and
+  // an approval of the card names exactly this proposal.
   const settled = await settleAgentTaskClaim({
     organizationId: input.organizationId,
     taskId: input.taskId,
@@ -52,8 +53,9 @@ export async function settleHeldWrites(input: TaskClaimIdentity & {
       status: 'waiting_approval',
       proposal: {
         proposalId: cache.planId!,
-        instruction: input.instruction,
-        rawToolCalls: normalizeApprovedToolCalls(rawToolCalls),
+        instruction: cache.instruction,
+        rawToolCalls: cache.plan.rawToolCalls,
+        ...(cache.plan.communication ? { communication: cache.plan.communication } : {}),
         sourceRequestIds: [input.requestId],
       },
     },
@@ -63,7 +65,7 @@ export async function settleHeldWrites(input: TaskClaimIdentity & {
   await appendPendingPlan(input.organizationId, input.memberKey, {
     threadId: input.threadId,
     instruction: input.instruction,
-    rawToolCalls,
+    rawToolCalls: toPendingPlanToolCalls(cache.plan.rawToolCalls),
     planId: cache.planId!,
     sourceMessageId: null,
     planHash: hashPlan(cache.plan),

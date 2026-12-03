@@ -46,16 +46,24 @@ export async function bindHeldWrite(
       : buildPlanSteps([held])[0]?.description ?? definition.labels.planStep;
     return { call: held, change };
   } catch (error) {
-    if (error instanceof ShopifyInputError) return { refusal: toolPolicyBlock(`Error: ${error.message}`) };
+    if (error instanceof ShopifyInputError) {
+      return { refusal: toolPolicyBlock(`Error: ${error.message} ${REFUSED_WRITE_REPORT}`) };
+    }
     return { refusal: toolError(formatShopifyToolError("could not prepare this change", error)) };
   }
 }
 
+// After a write the store refused, the turn reports it rather than reaching for
+// another way to move the money.
+const REFUSED_WRITE_REPORT = "Nothing was held or changed. Tell them why in plain words and stop there: "
+  + "don't offer a different change in its place or to try again.";
+
 /** What the model hears for a held call: nothing has run, and what yes will run. */
 export function heldWriteResult(change: string): string {
-  return `Not done yet: this waits for the merchant's yes, and nothing has changed. Their yes runs: ${change}. `
-    + "Your reply is followed by that change and a request for their yes, so don't repeat it, and don't say it happened. "
-    + "Don't draft a customer message about it until it has run.";
+  return `Held for their yes, and nothing has changed yet: ${change}. `
+    + "Your reply is followed by that change and how to approve it, so give it at most one short line, "
+    + "such as \"Here's the change.\", and don't restate it or say it happened. Only their yes runs it: "
+    + "don't call it again or approve it yourself. Don't draft a customer message about it until it has run.";
 }
 
 /** Ends a turn that held writes: each change, exactly as its yes will run it. */

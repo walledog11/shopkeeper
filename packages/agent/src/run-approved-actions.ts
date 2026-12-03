@@ -3,6 +3,8 @@ import type { ActionEntry } from "./agent-context.js";
 import type { CommunicationReceiptFactsV1 } from "./tools/result.js";
 import type { RawToolCall } from "./types.js";
 import { TOOL_LABELS } from "./tools/registry/index.js";
+import type { AgentToolDefinition } from "./tools/registry/types.js";
+import { boundChange } from "./planner-steps.js";
 import { actionCategory, isCommittedAction, outcomeCause } from "./execution-outcome.js";
 import { formatOperatorDispatchFailure } from "./message-dispatch.js";
 import { merchantFollowUpAfterExecution, outstandingMerchantFollowUps } from "./merchant-follow-up.js";
@@ -23,9 +25,16 @@ function recipientOf(action: ActionEntry, customer: string): string {
 }
 
 // What one action that took effect did, from its receipt and its registered
-// label, as a clause the summary joins: "issued refund ($24.95)".
-function doneClause(action: ActionEntry, customer: string): string {
-  const label = lowerFirst(TOOL_LABELS[action.tool] ?? action.tool);
+// label, as a clause the summary joins: "issued refund ($24.95)". A held write
+// ran exactly the change its card showed, so that is what it says it did.
+function doneClause(
+  action: ActionEntry,
+  customer: string,
+  moduleTools: Record<string, AgentToolDefinition> | undefined,
+): string {
+  const change = boundChange(action.input);
+  if (change) return lowerFirst(change);
+  const label = lowerFirst(moduleTools?.[action.tool]?.labels.executed ?? TOOL_LABELS[action.tool] ?? action.tool);
   if (actionCategory(action) === "communication") {
     const queued = communicationFacts(action)?.deliveryState === "accepted"
       ? " (queued, not yet delivered)"
@@ -55,6 +64,7 @@ function joinClauses(clauses: readonly string[]): string {
 export function summarizeApprovedDashboardActions(
   actions: ActionEntry[],
   customer?: { name: string | null; channelType: string },
+  moduleTools?: Record<string, AgentToolDefinition>,
 ): string {
   const ran = actions.filter((action) => actionCategory(action) !== "read");
   if (ran.length === 0) return "Approved plan executed.";
@@ -63,7 +73,7 @@ export function summarizeApprovedDashboardActions(
     ? personObject(classifyPerson({ customerName: customer.name, channelType: customer.channelType }))
     : "the customer";
   const committed = ran.filter(isCommittedAction);
-  const done = committed.map((action) => doneClause(action, who));
+  const done = committed.map((action) => doneClause(action, who, moduleTools));
   // What the committed actions still leave for the merchant, such as the label
   // for a return Shopkeeper opened but cannot ship back.
   const followUps = outstandingMerchantFollowUps(committed.map((action) => action.tool))

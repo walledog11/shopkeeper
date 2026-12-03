@@ -1,4 +1,4 @@
-import { SENDER_TYPE } from "./thread-constants.js"
+import { isOperatorChannel, SENDER_TYPE } from "./thread-constants.js"
 import type { AgentPlan, ClassifierAlignmentState, PlanRoutingEvidence, PlanRoutingEvidenceCode, PlanSignal, PlanStep, PlanValidation, PlanValidationIssue, PlanValidationIssueCode, RawToolCall, ToolCategory } from "./types.js"
 import { isRecord } from "@shopkeeper/shared/guards"
 import { isProposalCommunication } from "./proposal-communication.js"
@@ -235,6 +235,21 @@ export function getLastConversationMessage(messages: PlanThreadMessage[]): PlanT
     }
   }
   return null
+}
+
+/**
+ * Whether the conversation has moved past the message a plan answers, so the
+ * plan no longer answers its thread. On the merchant's own thread a plan
+ * answers no message: what they write there is their conversation with the
+ * agent, their yes to the plan included, so only a replaced plan outdates it.
+ */
+export function conversationMovedPastPlan(
+  channelType: string | null | undefined,
+  latestMessageId: string | null,
+  sourceMessageId: string | null,
+): boolean {
+  if (sourceMessageId === null && isOperatorChannel(channelType)) return false
+  return latestMessageId !== sourceMessageId
 }
 
 // The customer message this thread is waiting on, if any. Null once an outbound

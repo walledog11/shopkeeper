@@ -173,6 +173,8 @@ interface PreparedFullRefund {
   refundableCents: number;
   /** What the refund costs the shop, in the shop's currency: the unit the workspace limits use. */
   shopCents: number;
+  /** The order as the shop knows it ("#1048"), for the approval card. */
+  orderName: string | null;
 }
 
 async function prepareFullRefund(
@@ -271,7 +273,10 @@ async function prepareFullRefund(
     }
   }
 
-  return { orderId, note, currency, refundLineItems, transactions, refundableCents, shopCents };
+  return {
+    orderId, note, currency, refundLineItems, transactions, refundableCents, shopCents,
+    orderName: order.name ?? null,
+  };
 }
 
 /** Bind Shopify's current complete refundable balance into the proposal. */
@@ -287,8 +292,10 @@ export async function quoteFullRefundForApproval(
     currency: prepared.currency,
   };
   // Only the runtime names what the refund costs the shop, and only when that is
-  // not the amount quoted in the customer's currency.
+  // not the amount quoted in the customer's currency, and which order it is.
   delete bound.approval_shop_amount;
+  delete bound.approval_order_name;
+  if (prepared.orderName) bound.approval_order_name = prepared.orderName;
   if (prepared.shopCents !== prepared.refundableCents) {
     bound.approval_shop_amount = centsToMoney(prepared.shopCents);
   }

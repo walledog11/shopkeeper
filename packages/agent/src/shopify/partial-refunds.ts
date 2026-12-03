@@ -173,6 +173,8 @@ interface PreparedPartialRefund {
   suggested: ShopifyTransaction[];
   /** The selection as Shopify names it, for the approval card. */
   lineItems: ApprovalLineItem[];
+  /** The order as the shop knows it ("#1048"), for the approval card. */
+  orderName: string | null;
 }
 
 async function preparePartialRefund(
@@ -258,7 +260,10 @@ async function preparePartialRefund(
     quantity: item.quantity,
     change: "refund",
   }));
-  return { orderId, items, note, currency, calculatedCents, shopCents, suggested, lineItems };
+  return {
+    orderId, items, note, currency, calculatedCents, shopCents, suggested, lineItems,
+    orderName: order.name ?? null,
+  };
 }
 
 /** Bind the current Shopify quote and the items it prices into the immutable proposal shown for approval. */
@@ -268,11 +273,15 @@ export async function quotePartialRefundForApproval(
 ): Promise<CreatePartialRefundInput> {
   const prepared = await preparePartialRefund(input, ctx);
   if ("status" in prepared) throw new ShopifyInputError(prepared.message);
+  // Only the runtime names the order, so a value the model wrote is dropped.
+  const call = { ...input };
+  delete call.approval_order_name;
   return {
-    ...input,
+    ...call,
     approval_amount: centsToMoney(prepared.calculatedCents),
     approval_currency: prepared.currency,
     approval_line_items: prepared.lineItems,
+    ...(prepared.orderName ? { approval_order_name: prepared.orderName } : {}),
   };
 }
 

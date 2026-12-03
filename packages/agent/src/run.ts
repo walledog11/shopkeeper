@@ -299,6 +299,7 @@ export async function runAgent(
           supportThread && supportCustomer
             ? { name: supportCustomer.name, channelType: supportThread.channelType }
             : undefined,
+          options?.moduleTools,
         ),
         actionsPerformed,
       }, approvedActionsCompleteOutcome());
