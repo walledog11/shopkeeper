@@ -26,6 +26,7 @@ import type { CreateFlashSaleInput, EndFlashSaleInput, FlashSaleScope } from "..
 export interface SaleVariant {
   variantId: string;
   title?: string;
+  price?: string;
 }
 
 const SAMPLE_TITLE_LIMIT = 5;
@@ -207,6 +208,7 @@ interface VariantPriceNode {
 }
 
 interface VariantPricesData {
+  shop?: { currencyCode?: string | null } | null;
   nodes?: (VariantPriceNode | null)[] | null;
 }
 
@@ -226,6 +228,14 @@ export async function loadSaleVariants(
   ctx: ShopifyContext,
   variantIds: readonly string[],
 ): Promise<SaleVariant[]> {
+  return (await loadVariantPrices(ctx, variantIds)).variants;
+}
+
+/** The named variants with their store names and current prices, and the shop's currency. */
+export async function loadVariantPrices(
+  ctx: ShopifyContext,
+  variantIds: readonly string[],
+): Promise<{ currency: string | null; variants: SaleVariant[] }> {
   const data = await shopifyGraphql<VariantPricesData>(ctx, VARIANT_PRICES_QUERY, {
     ids: [...variantIds],
   });
@@ -240,9 +250,10 @@ export async function loadSaleVariants(
     found.push({
       variantId: node.id,
       title: variantTitle,
+      ...(node.price ? { price: node.price } : {}),
     });
   }
-  return found;
+  return { currency: data.shop?.currencyCode ?? null, variants: found };
 }
 
 function requirePercentage(value: unknown): number {
@@ -257,6 +268,21 @@ function requireHours(value: unknown): number {
     throw new ShopifyInputError("duration_hours must be a positive whole number of hours.");
   }
   return value;
+}
+
+// The end the merchant named, to the second, as Shopify keeps it; or whole
+// hours from the start for a caller that names no end.
+function requireEnd(input: CreateFlashSaleInput, startsAt: Date): Date {
+  if (input.ends_at === undefined) {
+    return new Date(startsAt.getTime() + requireHours(input.duration_hours) * 3_600_000);
+  }
+  const end = Date.parse(input.ends_at);
+  if (!Number.isFinite(end)) throw new ShopifyInputError("ends_at must be a date and time.");
+  const endsAt = new Date(Math.floor(end / 1000) * 1000);
+  if (endsAt.getTime() <= startsAt.getTime()) {
+    throw new ShopifyInputError("The sale's end has already passed, so nothing was started.");
+  }
+  return endsAt;
 }
 
 function requireVariantIds(value: unknown): string[] {
@@ -574,9 +600,13 @@ export async function createFlashSale(
   let expected: ExpectedFlashSale | null = null;
   try {
     const percentage = requirePercentage(input.discount_percentage);
-    const hours = requireHours(input.duration_hours);
     const scope = requireScope(input.applies_to);
     const name = typeof input.name === "string" ? input.name.trim() : "";
+    // Shopify keeps discount times to the second and reports them that way, so a
+    // millisecond here could never match what it returns. Both are settled before
+    // anything is read, so a bad end touches nothing.
+    const startsAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
+    const endsAt = requireEnd(input, startsAt);
 
     // Only the enumerated form has variants to resolve. A catalog-wide sale
     // names no products at all, so there is nothing to look up and nothing that
@@ -608,10 +638,6 @@ export async function createFlashSale(
       }
     }
 
-    // Shopify keeps discount times to the second and reports them that way, so a
-    // millisecond here could never match what it returns.
-    const startsAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
-    const endsAt = new Date(startsAt.getTime() + hours * 3_600_000);
     const title = saleTitle(name, scope, percentage);
     expected = { title, scope, variants, percentage, startsAt, endsAt };
     mutationStarted = true;

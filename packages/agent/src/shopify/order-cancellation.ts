@@ -81,12 +81,14 @@ export async function quoteCancellationForApproval(
   input: CancelOrderInput,
   ctx: ShopifyContext,
 ): Promise<CancelOrderInput> {
-  // Only the runtime names the amount, so a value the model wrote is dropped.
-  const call = { ...input };
-  delete call.approval_amount;
-  delete call.approval_currency;
-  const orderId = requireNumericId(call.order_id, "order_id");
+  // Only the runtime names the amount and the order, so values the model wrote are dropped.
+  const unbound = { ...input };
+  delete unbound.approval_amount;
+  delete unbound.approval_currency;
+  delete unbound.approval_order_name;
+  const orderId = requireNumericId(unbound.order_id, "order_id");
   const order = await fetchShopifyOrderSettlement(ctx, orderId);
+  const call = order?.name ? { ...unbound, approval_order_name: order.name } : unbound;
   const shipped = order?.fulfillment_status && order.fulfillment_status !== "unfulfilled";
   if (!order || order.cancelled_at || shipped) return call;
   const quote = await quoteCancellationRefund(ctx, orderId, order);

@@ -14,6 +14,7 @@ import { QUEUE } from '../constants.js';
 import logger from '../logger.js';
 import { getContext, loadLiveOperatorContext, normalizeApprovedToolCalls } from '../operator-context.js';
 import { runOperatorFreeFormTurn } from '../message-handlers/operator/operator-free-form-turn.js';
+import { dismissUnansweredHeldPlans, settleHeldWrites } from '../message-handlers/operator/held-writes.js';
 import { runWithheldMessageFollowUp } from '../message-handlers/support-plan/withheld-message-follow-up.js';
 import type { AgentTaskJobData } from '../types.js';
 import { registerJobFailureLogging } from './failure.js';
@@ -169,6 +170,7 @@ export async function processAgentTaskJob(data: AgentTaskJobData, enqueuedAt?: n
         return null;
       }
       const memberKey = claimed.task.initiatingActorKey;
+      await dismissUnansweredHeldPlans(data.organizationId, memberKey, member.clerkUserId);
       const context = await loadLiveOperatorContext(
         data.organizationId,
         memberKey,
@@ -202,8 +204,22 @@ export async function processAgentTaskJob(data: AgentTaskJobData, enqueuedAt?: n
       // Ticket cards belong to their support tasks. A merchant's new instruction
       // must not copy another thread's waiting proposal onto its operator task.
       const question = after.pendingQuestion?.threadId === claimed.task.threadId ? after.pendingQuestion : null;
-      const plan = after.pendingPlans.find((pending) => pending.threadId === claimed.task.threadId);
+      // A held change belongs to the task that held it, as its proposal already.
+      const plan = after.pendingPlans.find((pending) => pending.threadId === claimed.task.threadId && !pending.heldForYes);
       const hasUnknownOutcome = result.actionsPerformed.some((action) => action.status === 'unknown');
+      if (result.heldForYes?.length && !hasUnknownOutcome) {
+        const parked = await settleHeldWrites({
+          ...claim,
+          requestId: request.id,
+          threadId: claimed.task.threadId,
+          memberKey,
+          instruction: request.normalizedInstruction,
+          runtimeVersion: claimed.task.runtimeVersion,
+          held: result.heldForYes,
+        });
+        if (!parked) throw new Error('Task claim was lost before its result could be recorded.');
+        return { summary: result.summary };
+      }
       const settlement: TaskSettlement = hasUnknownOutcome
         ? { status: 'reconciling', failureCode: 'unknown_provider_outcome' }
         : question

@@ -3,6 +3,7 @@ import { BadRequestError, ConflictError } from "../errors.js";
 import { hashInstruction, hashPlan } from "../agent-actions.js";
 import { resolveAutoExecuteMode } from "../settings.js";
 import { TOOL_CATEGORIES } from "../tools/registry/index.js";
+import type { AgentToolDefinition } from "../tools/registry/types.js";
 import type { AgentPlan, OrgSettings, RawToolCall } from "../types.js";
 import { type DurableProposalExecutionSource } from "../task-approval.js";
 import { deriveProposalCommunication, planCommunication } from "../proposal-communication.js";
@@ -55,9 +56,13 @@ export function validateApprovedToolCalls(plan: AgentPlan, approvedToolCalls: Ra
   }
 }
 
-export function executableCalls(calls: readonly RawToolCall[]): RawToolCall[] {
+/** `moduleTools` are the host's own tools in the plan, which carry their own category. */
+export function executableCalls(
+  calls: readonly RawToolCall[],
+  moduleTools?: Record<string, AgentToolDefinition>,
+): RawToolCall[] {
   return calls.filter((call) => {
-    const category = TOOL_CATEGORIES[call.name];
+    const category = moduleTools?.[call.name]?.category ?? TOOL_CATEGORIES[call.name];
     return Boolean(category && EXECUTABLE_CATEGORIES.has(category));
   });
 }
@@ -72,14 +77,15 @@ export function executableCalls(calls: readonly RawToolCall[]): RawToolCall[] {
 export function validateCustomerFacingApprovalSet(
   plan: Pick<AgentPlan, "rawToolCalls">,
   approvedToolCalls: RawToolCall[],
+  moduleTools?: Record<string, AgentToolDefinition>,
 ): void {
-  const approvedExecutable = executableCalls(approvedToolCalls);
+  const approvedExecutable = executableCalls(approvedToolCalls, moduleTools);
   const includesCustomerSend = approvedExecutable.some(
     (call) => call.name === "send_reply" || call.name === "send_email",
   );
   if (!includesCustomerSend) return;
 
-  const planned = executableCalls(plan.rawToolCalls);
+  const planned = executableCalls(plan.rawToolCalls, moduleTools);
   const plannedIds = new Set(planned.map((call) => call.id));
   const unchanged = approvedExecutable.length === planned.length
     && approvedExecutable.every((call) => plannedIds.has(call.id));

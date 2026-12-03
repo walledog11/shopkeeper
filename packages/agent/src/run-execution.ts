@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import logger from "./logger.js";
 import type { OrgSettings } from "./types.js";
 import {
+  getToolDefinition,
   parseToolInput,
   TOOL_CATEGORIES,
   type AgentToolDefinition,
   type CreateRefundInput,
 } from "./tools/registry/index.js";
+import { bindHeldWrite, heldWriteResult } from "./held-writes.js";
+import { resolveAgentSettings } from "./settings.js";
 import { executeToolWithStatus } from "./tools/executor.js";
 import { formatShopifyToolError } from "./shopify/client.js";
 import { quoteFullRefundForApproval } from "./shopify/refunds.js";
@@ -29,7 +33,7 @@ import {
   type PersistedAgentAction,
 } from "./agent-actions.js";
 import type { ModelUsageMetrics } from "./usage.js";
-import type { MerchantAnswers, ProposalCommunication } from "./types.js";
+import type { MerchantAnswers, ProposalCommunication, RawToolCall } from "./types.js";
 import { fillApprovedDraft } from "./reply-placeholders.js";
 
 export type AgentToolCall = {
@@ -363,6 +367,11 @@ export async function executeAgentToolCall(
     quoteModelRefunds?: boolean;
     /** The calls are exactly the ones a merchant approved (mode human_approved). */
     merchantApproved?: boolean;
+    /**
+     * Set on a merchant's own turn. A write that waits for their yes is bound
+     * and recorded here instead of running, and the model hears that it waits.
+     */
+    heldForYes?: RawToolCall[];
     beginAction?: (
       call: AgentToolCall,
       operationId: string,
@@ -386,6 +395,31 @@ export async function executeAgentToolCall(
   // Before any per-call copy of ctx is made, so every copy shares one holder.
   ctx.actionAuthority ??= { block: null };
   const category = moduleTools?.[toolCall.name]?.category ?? TOOL_CATEGORIES[toolCall.name];
+  const definition = moduleTools?.[toolCall.name] ?? getToolDefinition(toolCall.name);
+  // Nothing is dispatched or journaled: the write runs, if at all, from the
+  // approval of what was held. That stands once the turn's authority is
+  // withdrawn too: holding acts on nothing, the merchant sees the exact change
+  // before any yes counts, and the executor's withdrawal check does not cover a
+  // module's own writes. The same change asked for twice is held once.
+  if (input.heldForYes && !readOnly && definition?.policy.waitsForYes) {
+    const held = await bindHeldWrite(toolCall, definition, ctx, resolveAgentSettings(settings));
+    const heldForYes = input.heldForYes;
+    if ("call" in held && !heldForYes.some((prior) => (
+      prior.name === held.call.name && isDeepStrictEqual(prior.input, held.call.input)
+    ))) {
+      heldForYes.push(held.call);
+    }
+    logger.info({
+      orgId: ctx.orgId,
+      tool: toolCall.name,
+      held: "call" in held,
+    }, "[agent] write waits for the merchant's yes");
+    return {
+      type: "tool_result" as const,
+      tool_use_id: toolCall.id,
+      content: "call" in held ? heldWriteResult(held.change) : held.refusal.message,
+    };
+  }
   // A customer reads only what a merchant approved, or what policy let run as
   // the exact draft of a plan (decision A). A message a model writes in this
   // turn has neither, so it is refused, never sent and never rewritten.

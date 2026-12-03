@@ -535,6 +535,14 @@ letter (F) is not reused.
   customers/redact or data request for an order's customer also covers the
   conversation of the sender who confirmed it. Storefront chat keeps its emailed
   code (`authState`), which this does not touch.
+- **R. A write the merchant asks for by text waits for their yes.** In their own
+  operator turn, a tool whose policy has `waitsForYes` (refunds, cancellation,
+  gift cards, sales, price changes) dispatches nothing: `bindHeldWrite` binds
+  Shopify's quote and the exact change onto the call, a quote Shopify refuses holds
+  nothing, and the worker parks the turn's held calls as one proposal
+  (`settleHeldWrites`). The reply ends with that change. A bare yes or no to that
+  reply decides it through the same approval boundary and execution claim as any
+  card; their next free-form message dismisses it (`dismissUnansweredHeldPlans`).
 
 ## Verification scope
 

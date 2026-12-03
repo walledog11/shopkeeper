@@ -22,9 +22,10 @@ export interface ExecuteTurnRunOptions {
   taskAuthority?: AgentActionTaskAuthority;
   approvedCommunication?: ProposalCommunication;
   merchantAnswers?: MerchantAnswers;
-  // Host-injected control tools for this turn (e.g. the gateway's operator
-  // control tools). Forwarded to runAgent; ignored on the approved-execution and
-  // read-only paths. Keeps host-specific tools out of the shared registry.
+  // Host-injected tools for this turn (e.g. the gateway's operator control and
+  // shop tools). Forwarded to runAgent, which offers them to the model and runs
+  // an approved call that names one. Keeps host-specific tools out of the shared
+  // registry.
   moduleTools?: Record<string, AgentToolDefinition>;
 }
 
@@ -86,6 +87,8 @@ export interface ExecuteAgentTurnParams {
   operatorLedger?: string;
   operatorDeskMode?: boolean;
   moduleTools?: Record<string, AgentToolDefinition>;
+  /** Hold the writes that wait for the merchant's yes; the result carries them. */
+  holdWritesForYes?: boolean;
   auditMetadata?: {
     senderPhone?: string | null;
     clerkUserId?: string | null;
@@ -155,6 +158,7 @@ export async function executeAgentTurn(
         ...(params.approvedCommunication ? { approvedCommunication: params.approvedCommunication } : {}),
         ...(params.merchantAnswers ? { merchantAnswers: params.merchantAnswers } : {}),
         ...(params.moduleTools ? { moduleTools: params.moduleTools } : {}),
+        ...(params.holdWritesForYes ? { holdWritesForYes: true } : {}),
       }
     );
 

@@ -5,6 +5,7 @@ import { BadRequestError, ConflictError } from "./errors.js";
 import { hashInstruction, hashPlan } from "./agent-actions.js";
 import { ledgerStatusForPlanOutcome, planExecutionOutcomeForActions } from "./execution-outcome.js";
 import { readAgentPlanCache } from "./plan-cache.js";
+import { conversationMovedPastPlan } from "./plan-cache-shape.js";
 import { SENDER_TYPE } from "./thread-constants.js";
 import { withheldMessageFollowUpCheckpoint } from "./task-ledger/index.js";
 import type { ApprovedMessageWithheld } from "./agent-context.js";
@@ -187,7 +188,7 @@ export async function claimCurrentPlanExecution(
     const [thread, latestConversation] = await Promise.all([
       tx.thread.findUniqueOrThrow({
         where: { id: identity.threadId! },
-        select: { cachedPlan: true, cachedPlanMessageId: true },
+        select: { cachedPlan: true, cachedPlanMessageId: true, channelType: true },
       }),
       tx.message.findFirst({
         where: {
@@ -199,6 +200,12 @@ export async function claimCurrentPlanExecution(
         select: { id: true, senderType: true },
       }),
     ]);
+    // Anything written on the conversation since the plan was drafted — the
+    // customer again, or a merchant answering by hand — means it no longer
+    // answers it, and running it would send a second reply.
+    const movedPast = conversationMovedPastPlan(
+      thread.channelType, latestConversation?.id ?? null, sourceMessageId,
+    );
     let durableCurrent = false;
     if (identity.taskId && identity.proposalId) {
       const lockedTask = await tx.$queryRaw<Array<{ runtimeVersion: number }>>(Prisma.sql`
@@ -229,15 +236,12 @@ export async function claimCurrentPlanExecution(
           && proposal.task.status === "waiting_approval"
           && proposal.task.activeProposalId === proposal.id
           && proposal.task.cancelledAt === null
-          && (latestConversation?.id ?? null) === sourceMessageId
+          && !movedPast
         );
       }
     }
-    // Anything written on the conversation since the plan was drafted — the
-    // customer again, or a merchant answering by hand — means it no longer
-    // answers it, and running it would send a second reply.
     const cached = readAgentPlanCache(thread.cachedPlan);
-    const cachedCurrent = (latestConversation?.id ?? null) === sourceMessageId
+    const cachedCurrent = !movedPast
       && thread.cachedPlanMessageId === sourceMessageId
       && cached?.planId === identity.planId
       && cached.lastCustomerMessageId === sourceMessageId

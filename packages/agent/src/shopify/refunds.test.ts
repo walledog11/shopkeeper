@@ -103,6 +103,7 @@ describe("createRefund full-refund input", () => {
       reason: "Wrong size",
       amount: "20.00",
       currency: "USD",
+      approval_order_name: "#456",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

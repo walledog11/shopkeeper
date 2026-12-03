@@ -12,6 +12,7 @@ import {
   pendingPlanOrdinals,
   summarizePendingPlan,
   type OperatorContext,
+  type PendingPlan,
 } from '../../operator-context.js';
 import { runApprovedPendingPlan, clearPendingPlan } from '../../message-handlers/operator/pending-plan-actions.js';
 import { ConflictError } from '@shopkeeper/shared/errors';
@@ -27,15 +28,25 @@ function threadLink(threadId: string): string {
 // A bare yes/no answers whatever the merchant read last. Cards, questions and
 // digests are pushed and mirrored onto the operator thread without a task; the
 // agent's own chat reply is written by its turn and carries that turn's task. When
-// the agent spoke last, only the agent knows what "yes" agrees to.
-async function agentTurnSpokeLast(organizationId: string, memberKey: string): Promise<boolean> {
+// the agent spoke last, only the agent knows what "yes" agrees to — unless its
+// turn held writes for that yes, which is the task the latest reply names.
+async function latestAgentReplyTask(organizationId: string, memberKey: string): Promise<string | null> {
   const thread = await resolveOperatorThread(organizationId, memberKey);
   const latest = await db.message.findFirst({
     where: { organizationId, threadId: thread.id, senderType: SenderType.agent, deletedAt: null },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
     select: { agentTaskId: true },
   });
-  return latest?.agentTaskId != null;
+  return latest?.agentTaskId ?? null;
+}
+
+async function heldPlanTask(organizationId: string, plan: PendingPlan): Promise<string | null> {
+  if (!plan.heldForYes || !plan.planId) return null;
+  const proposal = await db.agentProposal.findFirst({
+    where: { id: plan.planId, organizationId },
+    select: { taskId: true },
+  });
+  return proposal?.taskId ?? null;
 }
 
 export async function handlePendingPlanCommand(
@@ -46,11 +57,19 @@ export async function handlePendingPlanCommand(
   context: OperatorContext,
 ): Promise<boolean> {
   const { chatId, senderRef: memberKey, reply, presence } = message;
-  if (await agentTurnSpokeLast(organizationId, memberKey)) {
+  const replyTask = await latestAgentReplyTask(organizationId, memberKey);
+  const newest = mostRecentPendingPlan(context.pendingPlans);
+  // The agent's last reply asked for yes to the writes its own turn held, so a
+  // bare yes or no is the answer to that card, decided here outside any turn:
+  // a turn holds the merchant's thread, where the held card waits.
+  const heldCard = replyTask !== null && newest && await heldPlanTask(organizationId, newest) === replyTask
+    ? newest
+    : null;
+  if (replyTask !== null && !heldCard) {
     logger.info({ chatId, command: command.type }, '[Operator] Decision answers the agent turn — handing to the model');
     return false;
   }
-  const pendingPlan = mostRecentPendingPlan(context.pendingPlans);
+  const pendingPlan = heldCard ?? newest;
   if (!pendingPlan) {
     // A bare yes/no is a decision about a specific draft. With none queued
     // there is nothing to decide, and falling through to the model turned the
@@ -68,7 +87,7 @@ export async function handlePendingPlanCommand(
   // with several it could mean any, and the newest may have arrived after the
   // merchant started typing about another. Run nothing and ask which, numbering
   // each plan as the agent that reads the answer will resolve the number.
-  if (context.pendingPlans.length > 1) {
+  if (!heldCard && context.pendingPlans.length > 1) {
     logger.info({ chatId, command: command.type, waiting: context.pendingPlans.length }, '[Operator] Bare decision with several plans waiting');
     const ordinals = pendingPlanOrdinals(context.pendingPlans, context.pendingDigest);
     const lines = context.pendingPlans
@@ -101,8 +120,10 @@ export async function handlePendingPlanCommand(
       }
       throw error;
     }
-    // Older parked plans carry no actionLabel.
-    const dismissed = pendingPlan.actionLabel ? `OK, I won't ${pendingPlan.actionLabel}.` : "OK, I won't do it.";
+    // Older parked plans carry no actionLabel; a held change's label is its own sentence.
+    const dismissed = pendingPlan.heldForYes
+      ? "OK, I won't make that change."
+      : pendingPlan.actionLabel ? `OK, I won't ${pendingPlan.actionLabel}.` : "OK, I won't do it.";
     await reply(dismissed);
     return true;
   }

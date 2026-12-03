@@ -119,6 +119,7 @@ describe("planAgent capture loop", () => {
         reason: "Wrong size",
         amount: "42.00",
         currency: "USD",
+        approval_order_name: "#9000004003",
       },
     }));
     expect(fetchMock).toHaveBeenCalledTimes(2);

@@ -124,6 +124,7 @@ export const TOOL_INPUT_FIELDS = {
     amount: stringArg("Runtime-supplied Shopify quote for approval. Always omit this field."),
     currency: stringArg("Runtime-supplied quote currency for approval. Always omit this field."),
     approval_shop_amount: stringArg("Runtime-supplied cost of the refund in the shop's currency, for approval.", { runtimeOnly: true }),
+    approval_order_name: stringArg("Runtime-supplied order number, for approval.", { runtimeOnly: true }),
     reason: stringArg("Reason for the refund (e.g. 'Item not received', 'Wrong item sent')."),
   },
   create_partial_refund: {
@@ -140,6 +141,7 @@ export const TOOL_INPUT_FIELDS = {
     approval_amount: stringArg("Runtime-supplied Shopify quote for approval. Always omit this field."),
     approval_currency: stringArg("Runtime-supplied quote currency for approval. Always omit this field."),
     approval_line_items: approvalLineItemsArg,
+    approval_order_name: stringArg("Runtime-supplied order number, for approval.", { runtimeOnly: true }),
   },
   cancel_order: {
     order_id: stringArg("Shopify order ID (numeric).", { required: true }),
@@ -147,6 +149,7 @@ export const TOOL_INPUT_FIELDS = {
     restock: booleanArg("Whether to restock the items. Defaults to true."),
     approval_amount: stringArg("Runtime-supplied Shopify quote of the refund, for approval.", { runtimeOnly: true }),
     approval_currency: stringArg("Runtime-supplied quote currency, for approval.", { runtimeOnly: true }),
+    approval_order_name: stringArg("Runtime-supplied order number, for approval.", { runtimeOnly: true }),
   },
   create_shopify_order: {
     email: stringArg("Customer email address.", { required: true }),

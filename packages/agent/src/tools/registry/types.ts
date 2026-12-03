@@ -104,7 +104,10 @@ export interface CreateFlashSaleInput {
   applies_to: FlashSaleScope;
   variant_ids?: string[];
   discount_percentage: number;
-  duration_hours: number;
+  /** When the sale ends, as an ISO instant. Wins over `duration_hours`. */
+  ends_at?: string;
+  /** Whole hours from the start; for a caller that names no end. */
+  duration_hours?: number;
   name?: string;
 }
 
@@ -233,6 +236,12 @@ export interface ToolPolicyMetadata {
    * photo first and the merchant's review after (`damageEvidence` setting).
    */
   damageEvidence?: true;
+  /**
+   * Asked for by text, it shows the merchant the exact change and runs only on
+   * their yes (decision 2026-11-28): a merchant's own turn holds the call and
+   * parks it for approval. An approved plan runs it as approved.
+   */
+  waitsForYes?: true;
 }
 
 export type ToolAvailability = "active" | "retired";
@@ -282,4 +291,11 @@ export interface AgentToolDefinition<TInput = unknown, TName extends string = st
     settings: OrgSettings,
     deps: ToolExecutionDeps,
   ): Promise<ToolResult>;
+  /**
+   * The exact change a held call would make, for a tool that waits for yes and
+   * whose input doesn't already say it (a sale's products and end, a price's
+   * old and new value). Bound into the held call as `approval_change`, which
+   * the card shows and the approval binds.
+   */
+  describeHeldChange?(input: TInput, ctx: BaseAgentContext, settings: OrgSettings): Promise<string>;
 }

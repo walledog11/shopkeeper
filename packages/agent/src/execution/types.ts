@@ -5,6 +5,7 @@ import type { PlanFailureReplanContext } from "../plan-cache-shape.js";
 import { type AutonomyVerdict } from "../autonomy.js";
 import { type PlanAgentFn } from "../plan-failure-replan.js";
 import type { AgentResult } from "../agent-context.js";
+import type { AgentToolDefinition } from "../tools/registry/types.js";
 import type { AgentPlan, MerchantAnswers, OrgSettings, PlanExecutionOutcome, RawToolCall } from "../types.js";
 
 export type PlanExecutionDeps = ExecuteAgentTurnDeps & {
@@ -103,4 +104,6 @@ export interface CachedPlanExecutionParams {
    * blank runs only on a merchant's approval that fills every one.
    */
   merchantAnswers?: MerchantAnswers;
+  /** The host's own tools the approved plan names, such as an operator's sale. */
+  moduleTools?: Record<string, AgentToolDefinition>;
 }

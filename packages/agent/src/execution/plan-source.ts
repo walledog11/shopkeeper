@@ -5,6 +5,7 @@ import type { AgentPlan, OrgSettings } from "../types.js";
 import { ANY_MEMBER_ACTOR_KEY, type ProposalSnapshot, type TaskSettlement } from "../task-ledger/index.js";
 import { readDurableProposalExecutionSource } from "../task-approval.js";
 import { buildPlanSteps } from "../planner-steps.js";
+import type { AgentToolDefinition } from "../tools/registry/types.js";
 import { type CurrentCachedPlan, type ExpectedPlanIdentity, type ExecutionIntent, type OrgThread } from "./types.js";
 import { validateDurableExpectedIdentity } from "./validation.js";
 
@@ -67,6 +68,7 @@ export async function loadExecutionSource(params: {
   executionIntent: ExecutionIntent;
   expectedIdentity?: ExpectedPlanIdentity;
   allowMutativeAutoExecute?: boolean;
+  moduleTools?: Record<string, AgentToolDefinition>;
 }, thread: OrgThread): Promise<CurrentCachedPlan> {
   const durable = params.executionIntent === "merchant_approved" && params.expectedIdentity?.planId
     ? await readDurableProposalExecutionSource({
@@ -86,7 +88,7 @@ export async function loadExecutionSource(params: {
   const plan: AgentPlan = {
     planId: durable.proposalId,
     instruction: durable.instruction,
-    steps: buildPlanSteps(durable.canonicalActions),
+    steps: buildPlanSteps(durable.canonicalActions, params.moduleTools),
     rawToolCalls: durable.canonicalActions,
     validation: cardValidation ?? { status: "valid", issues: [] },
     routingEvidence: { classifierState: "not_applicable", codes: [] },
@@ -100,6 +102,7 @@ export async function loadExecutionSource(params: {
     plan,
     verdict: decideAutonomy(plan, params.settings, {
       allowMutativeAutoExecute: params.allowMutativeAutoExecute,
+      moduleTools: params.moduleTools,
     }),
     failureReplan: null,
     durableProposal: true,

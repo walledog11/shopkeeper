@@ -101,7 +101,7 @@ export async function preparePlanExecution(params: CachedPlanExecutionParams) {
       ? current.plan.rawToolCalls
       : "toolCalls" in verdict ? verdict.toolCalls : []);
   validateApprovedToolCalls(current.plan, requestedToolCalls);
-  validateCustomerFacingApprovalSet(current.plan, requestedToolCalls);
+  validateCustomerFacingApprovalSet(current.plan, requestedToolCalls, params.moduleTools);
   validateApprovedCommunication(current.plan, requestedToolCalls, thread);
   const approvedCommunication = planCommunication(current.plan);
   // Checked before anything is claimed: a refund that ran and then a reply
@@ -114,7 +114,7 @@ export async function preparePlanExecution(params: CachedPlanExecutionParams) {
       : `This one needs your answer first: ${missingAnswer.question}`);
   }
   const merchantAnswers = blankAnswers(blanks, params.merchantAnswers);
-  if (executableCalls(requestedToolCalls).length === 0) {
+  if (executableCalls(requestedToolCalls, params.moduleTools).length === 0) {
     throw new BadRequestError("The current plan has no executable tool calls");
   }
 

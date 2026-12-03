@@ -1,3 +1,5 @@
+import { heldWritesFooter } from "./held-writes.js";
+import { buildPlanSteps } from "./planner-steps.js";
 import logger from "./logger.js";
 import type { UnansweredLimitEvent } from "./observability/unanswered-limit.js";
 import { randomUUID } from "node:crypto";
@@ -84,6 +86,9 @@ export interface RunAgentOptions extends RunAgentPolicyOptions {
   // Shadow/enforced durable plan execution row that owns this run's actions.
   executionId?: string;
   taskAuthority?: AgentActionTaskAuthority;
+  // A merchant's own turn holds the writes that wait for their yes rather than
+  // running them; the turn returns them as `heldForYes` to be parked for approval.
+  holdWritesForYes?: boolean;
   // The communication an approved proposal binds (runtime v2). Its customer
   // message is sent exactly as approved, placeholders filled from receipts, and
   // only if every approved write succeeded. Absent for legacy plans.
@@ -131,6 +136,7 @@ export async function runAgent(
   } = resolveRunPolicy(settings, options);
   const recordToolFailure = options?.recordToolFailure;
   const actionsPerformed: ActionEntry[] = [];
+  const heldForYes: RawToolCall[] = [];
   const journaledActions = new Set<ActionEntry>();
   const turnId = options?.turnId ?? randomUUID();
   // Thread/customer are present only on a SupportContext; capture them once so the
@@ -143,7 +149,15 @@ export async function runAgent(
   let escalationReason: string | null = null;
   const finish = (result: AgentResult, outcome: string) => finishAgentRun({
     ctx,
-    result,
+    result: heldForYes.length > 0
+      ? {
+          ...result,
+          summary: `${result.summary.trim()}\n\n${heldWritesFooter(
+            buildPlanSteps(heldForYes, options?.moduleTools).map((step) => step.description),
+          )}`,
+          heldForYes,
+        }
+      : result,
     outcome,
     failureAlertPromises,
     supportThread,
@@ -179,6 +193,7 @@ export async function runAgent(
       approvedMessage?: ApprovedMessage;
       quoteModelRefunds?: boolean;
       merchantApproved?: boolean;
+      holdWritesForYes?: boolean;
     },
   ) =>
     executeAgentToolCalls(toolCalls, {
@@ -245,6 +260,7 @@ export async function runAgent(
         : {}),
       ...(executionOptions?.quoteModelRefunds ? { quoteModelRefunds: true } : {}),
       ...(executionOptions?.merchantApproved ? { merchantApproved: true } : {}),
+      ...(executionOptions?.holdWritesForYes ? { heldForYes } : {}),
     });
 
   try {
@@ -283,6 +299,7 @@ export async function runAgent(
           supportThread && supportCustomer
             ? { name: supportCustomer.name, channelType: supportThread.channelType }
             : undefined,
+          options?.moduleTools,
         ),
         actionsPerformed,
       }, approvedActionsCompleteOutcome());
@@ -373,7 +390,10 @@ export async function runAgent(
       maxTokensPerCall: 4096,
       settings,
       usageTotals,
-      runTools: (toolCalls) => executeToolCalls(toolCalls, { quoteModelRefunds: true }),
+      runTools: (toolCalls) => executeToolCalls(toolCalls, {
+        quoteModelRefunds: true,
+        ...(options?.holdWritesForYes ? { holdWritesForYes: true } : {}),
+      }),
       getEscalationReason: () => escalationReason,
       answerAtLimit: true,
       ...(readOnly ? {} : { tokenBudget: TOKEN_BUDGET }),

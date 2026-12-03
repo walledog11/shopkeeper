@@ -3,7 +3,7 @@ import type { Prisma as PrismaTypes } from '@prisma/client';
 import { isEscalationOnlyPlan } from '@shopkeeper/agent/autonomy';
 import type { RawToolCall } from '@shopkeeper/agent/types';
 import { getPlanExecution } from '@shopkeeper/agent/execution-ledger';
-import { readAgentPlanCacheRecordShape } from '@shopkeeper/agent/plan-cache-shape';
+import { conversationMovedPastPlan, readAgentPlanCacheRecordShape } from '@shopkeeper/agent/plan-cache-shape';
 import { hashInstruction, hashPlan } from '@shopkeeper/agent/agent-actions';
 import { getLatestConversationMessage } from '@shopkeeper/agent/thread-auth';
 import { customerFirstName } from '@shopkeeper/agent/person-name';
@@ -193,8 +193,9 @@ export type SelectPendingPlanResult =
   | { error: string; code: 'none_pending' | 'needs_disambiguation' | 'needs_thread_review' };
 
 export function summarizePendingPlan(plan: PendingPlan): string {
-  const who = customerFirstName(plan.customerName) ?? 'the customer';
   const what = plan.actionLabel ?? plan.instruction;
+  if (plan.heldForYes) return `your change — ${what}`;
+  const who = customerFirstName(plan.customerName) ?? 'the customer';
   return `${who} — ${what}`;
 }
 
@@ -335,7 +336,7 @@ async function pendingPlanStaleReason(
   const [thread, latest] = await Promise.all([
     db.thread.findFirst({
       where: { id: plan.threadId, organizationId },
-      select: { cachedPlan: true, cachedPlanMessageId: true },
+      select: { cachedPlan: true, cachedPlanMessageId: true, channelType: true },
     }),
     getLatestConversationMessage(plan.threadId, organizationId),
   ]);
@@ -346,7 +347,9 @@ async function pendingPlanStaleReason(
   if (thread?.cachedPlanMessageId !== plan.sourceMessageId) return 'source_message_advanced';
   // A merchant answering by hand writes no plan, so only the conversation
   // shows the card is behind it; the execution claim would refuse it.
-  if ((latest?.id ?? null) !== plan.sourceMessageId) return 'source_message_advanced';
+  if (conversationMovedPastPlan(thread?.channelType, latest?.id ?? null, plan.sourceMessageId)) {
+    return 'source_message_advanced';
+  }
   if (hashPlan(cached.plan) !== plan.planHash) return 'plan_edited';
   if (hashInstruction(cached.instruction) !== plan.instructionHash) return 'instruction_changed';
   return null;

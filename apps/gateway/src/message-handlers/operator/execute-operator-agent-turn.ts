@@ -16,6 +16,7 @@ import type { AgentActionResult } from '../support-plan/planning-types.js';
 import { assertBillingWriteAllowedForOrgId } from '@shopkeeper/db/billing-write-gate';
 import { resolveClerkUserApprover } from '../../clients/clerk-approver.js';
 import { buildGatewayPlanExecutionDeps, buildGatewayTurnDeps } from './agent-turn-deps.js';
+import { buildOperatorShopTools } from './operator-shop-tools.js';
 
 const FAILURE_ROUTE = 'gateway:operator-turn';
 
@@ -43,6 +44,8 @@ export interface ExecuteOperatorAgentTurnResult {
   summary: string;
   threadId: string;
   actionsPerformed: AgentActionResult[];
+  /** Writes the turn held for the merchant's yes, to be parked for approval. */
+  heldForYes?: RawToolCall[];
 }
 
 export interface ExecuteOperatorApprovedCachedPlanResult extends ExecuteOperatorAgentTurnResult {
@@ -76,6 +79,8 @@ export async function executeOperatorApprovedCachedPlan(params: {
     ...(params.expectedIdentity ? { expectedIdentity: params.expectedIdentity } : {}),
     ...(params.merchantAnswers ? { merchantAnswers: params.merchantAnswers } : {}),
     ...(approver ? { approver } : {}),
+    // A held sale or price change is an operator shop tool; nothing else uses these.
+    moduleTools: buildOperatorShopTools({ organizationId: params.orgId }),
   }, buildGatewayPlanExecutionDeps());
 
   return {
@@ -131,6 +136,9 @@ export async function executeOperatorAgentTurn(
     ...(params.operatorLedger ? { operatorLedger: params.operatorLedger } : {}),
     ...(params.operatorDeskMode ? { operatorDeskMode: params.operatorDeskMode } : {}),
     ...(params.moduleTools ? { moduleTools: params.moduleTools } : {}),
+    // A sale, price change, refund or cancellation the merchant texted shows
+    // them the exact change and runs only on their yes (decision 2026-11-28).
+    holdWritesForYes: true,
     persistUserMessage: true,
     persistAgentMessage: true,
     persistAuditNote: true,
@@ -144,5 +152,6 @@ export async function executeOperatorAgentTurn(
     summary: result.summary,
     actionsPerformed: result.actionsPerformed,
     threadId: resolvedThread.id,
+    ...(result.heldForYes ? { heldForYes: result.heldForYes } : {}),
   };
 }

@@ -39,6 +39,7 @@ interface VariantPricesData {
 // that caller both ignore `inventoryQuantity`; it stays because the document is
 // shared and other readers of this query still ask for stock.
 export const VARIANT_PRICES_QUERY = `query variantPrices($ids: [ID!]!) {
+  shop { currencyCode }
   nodes(ids: $ids) {
     ... on ProductVariant {
       id

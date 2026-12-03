@@ -37,6 +37,12 @@ function formatQuote(amount: unknown, rawCurrency: unknown): string | null {
   return `${currency && currency !== "USD" ? `${currency} ` : "$"}${normalized}`;
 }
 
+/** The order a write targets as the card names it ("order #1048"), when the runtime bound it. */
+export function approvalOrder(input: unknown): string | null {
+  const name = (input as { approval_order_name?: unknown } | null)?.approval_order_name;
+  return typeof name === "string" && name.trim() ? `order ${name.trim()}` : null;
+}
+
 /** A partial refund's or cancellation's Shopify quote as the card shows it: "$8.50", or "EUR 8.50". */
 export function formatApprovalQuote(input: unknown): string | null {
   if (!input || typeof input !== "object") return null;
@@ -61,21 +67,25 @@ export function lineItemWriteSentence(tool: string, input: unknown): string | nu
       const quote = formatQuote(fields.amount, fields.currency);
       if (!quote) return null;
       const cost = formatQuote(fields.approval_shop_amount, null);
-      return `Refund ${quote} for the whole order${cost ? ` (costs you ${cost})` : ""}`;
+      const order = approvalOrder(input);
+      return `Refund ${quote} for the whole ${order ? `of ${order}` : "order"}${cost ? ` (costs you ${cost})` : ""}`;
     }
     case "create_partial_refund": {
       const refunded = of("refund");
       if (!refunded) return null;
       const quote = formatApprovalQuote(input);
-      return quote ? `Refund ${quote} for ${refunded}` : `Refund ${refunded}`;
+      const order = approvalOrder(input);
+      const on = order ? ` on ${order}` : "";
+      return quote ? `Refund ${quote} for ${refunded}${on}` : `Refund ${refunded}${on}`;
     }
     case "cancel_order": {
       const quote = formatApprovalQuote(input);
       if (!quote) return null;
       const amount = (input as { approval_amount?: unknown }).approval_amount;
+      const order = approvalOrder(input) ?? "the order";
       return Number(amount) === 0
-        ? "Cancel the order (nothing to refund)"
-        : `Cancel the order and refund ${quote}`;
+        ? `Cancel ${order} (nothing to refund)`
+        : `Cancel ${order} and refund ${quote}`;
     }
     case "create_return": {
       const returned = of("return");
