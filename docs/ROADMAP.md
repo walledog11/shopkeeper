@@ -7,19 +7,20 @@ Technical contracts and settled engineering decisions live with the code they go
 ([agent-runtime](agent-runtime.md), [runbook](production/runbook.md),
 [transport plan](socialapi-transport-plan.md)), not here.
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-03.
 
 ## Next — make the core loop demo-proof
 
 In order. Every item is checked by using the app, with screenshots or agent transcripts
 in the PR.
 
-1. **Texted writes wait for yes** (decision below). A sale, price change, refund or
-   cancellation asked for by text shows the exact change (amount, products, end time and
-   time zone) and runs only on yes. A sale ends when the merchant says: it now ends a whole
-   number of hours from now, so "Sunday at midnight" ended at 00:13. After a failed money
-   write it reports and stops: no second refund tool, no offer to retry. A draft can't
-   promise an action that failed. Closes when each case runs that way in item 2.
+1. **Texted writes wait for yes** (decision below; built, runtime decision R). A sale,
+   price change, refund or cancellation asked for by text shows the exact change (amount,
+   products, order, end time and time zone) and runs only on yes; a sale ends at the time
+   the merchant names. Two model habits for item 2 to check: it sometimes asks "shall I?"
+   before holding the change, and after a refused refund it sometimes offers to cancel
+   instead. A held gift card shows its amount but not who gets it. Closes when each case
+   runs that way in item 2 and the gift card names its recipient.
 2. **`simulate:operator`.** About twelve merchant texts with checked outcomes against the
    demo store (the ten from 2026-11-28 plus a close and a refund approval), run before
    every agent-path PR. Closes when it runs green and reproduces item 1.

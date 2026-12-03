@@ -6,7 +6,10 @@ import { buildAgentPlanCacheRecord } from '@shopkeeper/agent/plan-cache';
 import { hashInstruction, hashPlan } from '@shopkeeper/agent/agent-actions';
 import { settleAgentTaskClaim, type TaskClaimIdentity } from '@shopkeeper/agent/task-ledger';
 import type { RawToolCall } from '@shopkeeper/agent/types';
-import { appendPendingPlan, toPendingPlanToolCalls } from '../../operator-context.js';
+import { ConflictError } from '@shopkeeper/shared/errors';
+import { appendPendingPlan, getContext, toPendingPlanToolCalls } from '../../operator-context.js';
+import logger from '../../logger.js';
+import { clearPendingPlan } from './pending-plan-actions.js';
 import { getOperatorPlanQueueMax } from '../../config/runtime-config.js';
 import { gatewayThreadSink } from '../support-plan/agent-thread-sink.js';
 import { buildOperatorShopTools } from './operator-shop-tools.js';
@@ -75,4 +78,27 @@ export async function settleHeldWrites(input: TaskClaimIdentity & {
     heldForYes: true,
   }, getOperatorPlanQueueMax());
   return true;
+}
+
+/**
+ * A held card is answered by the merchant's next message. A bare yes or no
+ * decides it before any turn starts, so a turn means they moved past it, and
+ * only a yes to the latest reply can run one: left queued, it would wait where
+ * no yes reaches it, and count as one more plan when a ticket card asks which
+ * they meant. One whose yes is already running is theirs to finish.
+ */
+export async function dismissUnansweredHeldPlans(
+  organizationId: string,
+  memberKey: string,
+  clerkUserId: string,
+): Promise<void> {
+  const { pendingPlans } = await getContext(organizationId, memberKey);
+  for (const plan of pendingPlans.filter((pending) => pending.heldForYes)) {
+    try {
+      await clearPendingPlan(organizationId, memberKey, clerkUserId, plan);
+    } catch (error) {
+      if (!(error instanceof ConflictError)) throw error;
+      logger.info({ organizationId, planId: plan.planId }, '[Operator] Held change is already running; left in place');
+    }
+  }
 }

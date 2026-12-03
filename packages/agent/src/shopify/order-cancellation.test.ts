@@ -526,6 +526,8 @@ describe("quoteCancellationForApproval", () => {
       ctx,
     );
 
-    expect(bound).toEqual({ order_id: "123", reason: "customer", approval_amount: "49.95", approval_currency: "USD" });
+    expect(bound).toEqual({
+      order_id: "123", reason: "customer", approval_amount: "49.95", approval_currency: "USD", approval_order_name: "#1036",
+    });
   });
 });

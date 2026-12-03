@@ -14,7 +14,7 @@ import { QUEUE } from '../constants.js';
 import logger from '../logger.js';
 import { getContext, loadLiveOperatorContext, normalizeApprovedToolCalls } from '../operator-context.js';
 import { runOperatorFreeFormTurn } from '../message-handlers/operator/operator-free-form-turn.js';
-import { settleHeldWrites } from '../message-handlers/operator/held-writes.js';
+import { dismissUnansweredHeldPlans, settleHeldWrites } from '../message-handlers/operator/held-writes.js';
 import { runWithheldMessageFollowUp } from '../message-handlers/support-plan/withheld-message-follow-up.js';
 import type { AgentTaskJobData } from '../types.js';
 import { registerJobFailureLogging } from './failure.js';
@@ -170,6 +170,7 @@ export async function processAgentTaskJob(data: AgentTaskJobData, enqueuedAt?: n
         return null;
       }
       const memberKey = claimed.task.initiatingActorKey;
+      await dismissUnansweredHeldPlans(data.organizationId, memberKey, member.clerkUserId);
       const context = await loadLiveOperatorContext(
         data.organizationId,
         memberKey,

@@ -83,7 +83,6 @@ function describeTool(name: string, input: unknown): string {
 }
 
 // The change a held write makes, as the runtime bound it for approval.
-/** The change a held write's card showed, as the runtime bound it onto the call. */
 export function boundChange(input: unknown): string | null {
   const change = (input as { approval_change?: unknown } | null)?.approval_change;
   return typeof change === "string" && change.trim() ? change : null;
