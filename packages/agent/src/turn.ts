@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createInternalNoteOnce, createMessage } from "@shopkeeper/db";
+import { sentMessageText } from "./message-history.js";
 import { resolveAgentSettings } from "./settings.js";
 import { serializeAgentTurn } from "./turns.js";
 import { ConflictError } from "./errors.js";
@@ -167,6 +168,7 @@ export async function executeAgentTurn(
         threadId: params.threadId,
         senderType: "agent",
         contentText: result.summary,
+        ...(result.runtimeFooter ? { runtimeFooter: result.runtimeFooter } : {}),
         ...(params.agentRequestId ? { agentRequestId: params.agentRequestId } : {}),
         ...(params.agentTaskId ? { agentTaskId: params.agentTaskId } : {}),
       });
@@ -183,7 +185,7 @@ export async function executeAgentTurn(
           id: turnId,
           instruction: params.instruction,
           actions: result.actionsPerformed,
-          summary: result.summary,
+          summary: sentMessageText(result.summary, result.runtimeFooter),
           error: null,
           ...(params.auditMode ? { mode: params.auditMode } : {}),
           senderPhone: params.auditMetadata?.senderPhone ?? null,

@@ -87,6 +87,8 @@ export interface AgentRecentMessage {
   id?: string;
   senderType: string;
   contentText: string | null;
+  /** The runtime's line sent after contentText, which the agent did not write. */
+  runtimeFooter?: string;
   attachments?: AgentMessageAttachment[];
   /** Runtime-owned state of the task this historical message belongs to. */
   task?: { id: string; status: import("@prisma/client").AgentTaskStatus };
@@ -336,4 +338,6 @@ export interface AgentResult {
   actionsPerformed: ActionEntry[];
   /** Writes the turn held for the merchant's yes, bound as they will run. */
   heldForYes?: RawToolCall[];
+  /** The runtime's line sent after `summary`: each held change and how to approve it. */
+  runtimeFooter?: string;
 }

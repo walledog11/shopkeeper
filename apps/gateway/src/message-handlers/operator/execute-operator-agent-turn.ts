@@ -12,6 +12,7 @@ import type { MerchantAnswers, PlanExecutionOutcome, RawToolCall } from '@shopke
 import type { AgentToolDefinition } from '@shopkeeper/agent/tools';
 import type { TaskModelBudget } from '@shopkeeper/agent/context';
 import { db } from '@shopkeeper/db';
+import { sentMessageText } from '@shopkeeper/agent/message-history';
 import type { AgentActionResult } from '../support-plan/planning-types.js';
 import { assertBillingWriteAllowedForOrgId } from '@shopkeeper/db/billing-write-gate';
 import { resolveClerkUserApprover } from '../../clients/clerk-approver.js';
@@ -149,7 +150,7 @@ export async function executeOperatorAgentTurn(
   }, buildGatewayTurnDeps());
 
   return {
-    summary: result.summary,
+    summary: sentMessageText(result.summary, result.runtimeFooter),
     actionsPerformed: result.actionsPerformed,
     threadId: resolvedThread.id,
     ...(result.heldForYes ? { heldForYes: result.heldForYes } : {}),

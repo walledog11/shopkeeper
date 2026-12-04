@@ -152,9 +152,9 @@ export async function runAgent(
     result: heldForYes.length > 0
       ? {
           ...result,
-          summary: `${result.summary.trim()}\n\n${heldWritesFooter(
+          runtimeFooter: heldWritesFooter(
             buildPlanSteps(heldForYes, options?.moduleTools).map((step) => step.description),
-          )}`,
+          ),
           heldForYes,
         }
       : result,

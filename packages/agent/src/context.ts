@@ -507,6 +507,7 @@ export async function buildContext(
     id: message.id,
     senderType: message.senderType,
     contentText: message.contentText,
+    ...(message.runtimeFooter ? { runtimeFooter: message.runtimeFooter } : {}),
     attachmentRefs: message.attachments,
     ...(message.agentTaskId && historyTaskById.has(message.agentTaskId)
       ? { task: historyTaskById.get(message.agentTaskId)! } : {}),
@@ -516,7 +517,9 @@ export async function buildContext(
   });
   const contextMessages = budgetedMessages.messages;
   const strippedMessages = (): AgentRecentMessage[] => contextMessages.map(
-    ({ id, senderType, contentText, task }) => ({ id, senderType, contentText, ...(task ? { task } : {}) }),
+    ({ id, senderType, contentText, runtimeFooter, task }) => ({
+      id, senderType, contentText, ...(runtimeFooter ? { runtimeFooter } : {}), ...(task ? { task } : {}),
+    }),
   );
   // Conversational context: an unreachable attachment costs the model the
   // picture, never the conversation, so the text of the same messages stands.

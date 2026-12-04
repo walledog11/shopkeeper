@@ -1,5 +1,6 @@
 import type { OperatorEvent } from '@prisma/client';
 import { db, createMessage } from '@shopkeeper/db';
+import { sentMessageText } from '@shopkeeper/agent/message-history';
 import {
   finalizeOperatorEventCommitted,
   finalizeOperatorEventFailed,
@@ -49,8 +50,9 @@ export async function completeOperatorTaskReply(input: {
         ? task.failureCode === 'task_budget_exhausted'
           ? 'This instruction reached its work limit and has stopped. Check completed actions before continuing.'
           : 'I could not finish this instruction. Check completed actions before continuing.'
-        : response?.contentText || input.summary || 'I could not finish this instruction. Check completed actions before continuing.';
-  if (!response || response.contentText !== summary) {
+        : (response ? sentMessageText(response.contentText, response.runtimeFooter) : '')
+          || input.summary || 'I could not finish this instruction. Check completed actions before continuing.';
+  if (!response || sentMessageText(response.contentText, response.runtimeFooter) !== summary) {
     response = await createMessage({
       threadId: task.threadId, senderType: 'agent', contentText: summary,
       agentTaskId: task.id, agentRequestId: input.requestId,
