@@ -7,23 +7,18 @@ Technical contracts and settled engineering decisions live with the code they go
 ([agent-runtime](agent-runtime.md), [runbook](production/runbook.md),
 [transport plan](socialapi-transport-plan.md)), not here.
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-04.
 
 ## Next — make the core loop demo-proof
 
 In order. Every item is checked by using the app, with screenshots or agent transcripts
 in the PR.
 
-1. **Two habits left in texted writes**, each failing `simulate:operator` in some runs.
-   About one held reply in six repeats the approval line in the agent's own words: the
-   operator thread stores the runtime's "Reply yes to run this: …" inside the agent's
-   message, so history shows it as the agent's, and a prompt line didn't stop it. Store
-   the two apart on the message (a migration) and show history the line as the
-   runtime's. And when the one order that fits looks off (a damage claim on an order
-   Shopify shows unshipped, as when a merchant ships without marking it fulfilled), the
-   agent sometimes asks which order instead of holding the refund and saying what looks
-   off (one of the last three runs). Closes when `simulate:operator` passes three runs
-   in a row.
+1. **A texted refund asks instead of holding when its order looks off.** For a damage
+   claim on the one order that fits but Shopify shows unshipped (as when a merchant ships
+   without marking it fulfilled), the agent sometimes asks which order instead of
+   holding the refund and saying what looks off. It failed one of the last three
+   `simulate:operator` runs. Closes when `simulate:operator` passes three runs in a row.
 2. **A held gift card names who gets it.** Every other write texted to the agent holds
    with its exact change and runs only on yes (`simulate:operator` checks each), but a
    held gift card shows its amount and not its recipient. Closes when the held card

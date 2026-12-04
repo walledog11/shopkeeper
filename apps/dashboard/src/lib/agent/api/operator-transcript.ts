@@ -1,4 +1,5 @@
 import { db } from "@shopkeeper/db";
+import { sentMessageText } from "@shopkeeper/agent/message-history";
 import { memberOperatorKey } from "@shopkeeper/agent/internal-thread";
 
 const MESSAGE_LIMIT = 100;
@@ -33,7 +34,7 @@ export async function getOperatorTranscript(
         where: { senderType: { in: ["customer", "agent"] }, deletedAt: null },
         orderBy: [{ sentAt: "desc" }, { id: "desc" }],
         take: MESSAGE_LIMIT,
-        select: { senderType: true, contentText: true },
+        select: { senderType: true, contentText: true, runtimeFooter: true },
       },
     },
   });
@@ -45,6 +46,6 @@ export async function getOperatorTranscript(
     .reverse()
     .map((message) => ({
       role: message.senderType === "customer" ? "user" as const : "agent" as const,
-      text: message.contentText ?? "",
+      text: sentMessageText(message.contentText, message.runtimeFooter),
     }));
 }

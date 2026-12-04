@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import logger from "./logger.js";
+import { sentMessageText } from "./message-history.js";
 import type { OrgSettings } from "./types.js";
 import {
   getToolDefinition,
@@ -266,6 +267,8 @@ export async function finishAgentRun(input: {
       ? "operator_turn"
       : "agent_run";
 
+  // Audit rows keep the reply as it was sent, the runtime's line included.
+  const sentSummary = sentMessageText(result.summary, result.runtimeFooter);
   const unjournaledActions = result.actionsPerformed.filter(action => !input.journaledActions?.has(action));
   if (unjournaledActions.length > 0) {
     try {
@@ -276,7 +279,7 @@ export async function finishAgentRun(input: {
         mode: effectiveMode,
         actions: unjournaledActions,
         instruction,
-        summary: result.summary,
+        summary: sentSummary,
         turnId: resolvedTurnId,
         ...(approval ? { approval } : {}),
         ...(input.executionId ? { executionId: input.executionId } : {}),
@@ -294,7 +297,7 @@ export async function finishAgentRun(input: {
 
   if (input.journaledActions?.size) {
     try {
-      await summarizeJournaledActions(ctx.orgId, resolvedTurnId, result.summary);
+      await summarizeJournaledActions(ctx.orgId, resolvedTurnId, sentSummary);
     } catch (err) {
       logger.error({ err, orgId: ctx.orgId, turnId: resolvedTurnId }, "[agent] failed to update action summaries");
     }

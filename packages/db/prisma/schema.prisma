@@ -707,6 +707,10 @@ model Message {
   integrationId     String?    @map("integration_id") @db.Uuid
   senderType        SenderType @map("sender_type")
   contentText       String?    @map("content_text") @db.Text
+  // The runtime's own line sent after contentText in the same reply (a held
+  // change and how to approve it). Kept apart so history shows it as the
+  // runtime's; the text sent is both (sentMessageText).
+  runtimeFooter     String?    @map("runtime_footer") @db.Text
   mediaUrl          String?    @map("media_url") @db.Text
   attachments       String[]   @default([])
   // Org-scoped idempotency for non-null provider message ids is enforced by

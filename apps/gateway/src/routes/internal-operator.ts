@@ -1,5 +1,6 @@
 import express, { type Request, type Response, type Router } from 'express';
 import { ApiError } from '@shopkeeper/shared/errors';
+import { sentMessageText } from '@shopkeeper/agent/message-history';
 import { readString } from '../lib/typing.js';
 import {
   acceptMemberAgentRequest,
@@ -49,7 +50,7 @@ function durableRequestPayload(request: MemberRequestRecord) {
     updatedAt: task?.updatedAt ?? request.attachedAt ?? request.acceptedAt,
     response: response ? {
       requestId: response.agentRequestId,
-      summary: response.contentText ?? '',
+      summary: sentMessageText(response.contentText, response.runtimeFooter),
       actionsPerformed: (task?.actions ?? []).map((action) => ({
         tool: action.tool,
         result: action.output ?? '',

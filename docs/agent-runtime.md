@@ -540,7 +540,9 @@ letter (F) is not reused.
   gift cards, sales, price changes) dispatches nothing: `bindHeldWrite` binds
   Shopify's quote and the exact change onto the call, a quote Shopify refuses holds
   nothing, and the worker parks the turn's held calls as one proposal
-  (`settleHeldWrites`). The reply ends with that change. A bare yes or no to that
+  (`settleHeldWrites`). The reply ends with that change and how to approve it, stored
+  on the message apart from the agent's words (`runtimeFooter`), so the agent's
+  history shows that line as the runtime's, never as its own. A bare yes or no to that
   reply decides it through the same approval boundary and execution claim as any
   card; their next free-form message dismisses it (`dismissUnansweredHeldPlans`).
 

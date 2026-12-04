@@ -164,6 +164,24 @@ describe('untrusted content handling', () => {
     expect(JSON.stringify(messages).split(current)).toHaveLength(2);
   });
 
+  it("shows the runtime's approval line after a held reply as the runtime's, not the agent's", () => {
+    const footer = 'Reply yes to run this: Refund $89.00 to Devon Hart for order #1051.';
+    const current = 'Change the Clay Throw to $139.';
+    const messages = buildMessageHistory([
+      { senderType: 'customer', contentText: 'Refund Devon for the torn duvet.' },
+      { senderType: 'agent', contentText: "Here's the refund.", runtimeFooter: footer },
+      { senderType: 'customer', contentText: current },
+    ], current, { operatorMode: true });
+
+    const blocks = messages[0].content as Array<{ type: string; text: string }>;
+    expect(JSON.parse(blocks[0].text.split('\n')[1])).toEqual([
+      { speaker: 'merchant', content: 'Refund Devon for the torn duvet.' },
+      { speaker: 'assistant', content: "Here's the refund." },
+      { speaker: 'runtime', content: footer },
+    ]);
+    expect(blocks[0].text.split('\n')[0]).toContain('Runtime entries were sent after your reply, not written by you');
+  });
+
   it('keeps the completed return as reference data when the next request is an exchange', () => {
     const earlier = { id: 'return_request', senderType: 'customer', contentText: 'Return order #1042.' };
     const reply = { id: 'return_reply', senderType: 'agent', contentText: 'I opened #1042-R1.',
