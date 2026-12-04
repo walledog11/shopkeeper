@@ -1,4 +1,5 @@
 import { SUPPORT_STATS_DEFAULT_DAYS, SUPPORT_STATS_MAX_DAYS } from "../support-stats-types.js";
+import { SHIPPING_STATUSES } from "../../shopify/serializers.js";
 import { blankAnswerField, MERCHANT_ANSWER_NAMES } from "../../reply-placeholders.js";
 import { arrayArg, booleanArg, numberArg, stringArg, type FieldMap, type InputFromFields } from "./fields.js";
 
@@ -28,6 +29,13 @@ const approvalLineItemsArg = arrayArg(
     change: stringArg("What the write does to it.", { required: true, enum: APPROVAL_LINE_ITEM_CHANGES }),
   },
   { runtimeOnly: true },
+);
+
+// Hidden from the model; the refund quote binds it from Shopify, so the merchant
+// approving a refund on goods that haven't shipped is told so.
+const approvalShippingStatusArg = stringArg(
+  "Runtime-supplied shipping status of the order, for approval.",
+  { runtimeOnly: true, enum: SHIPPING_STATUSES },
 );
 
 // Every customer message the agent writes is one of these two fields, so the
@@ -125,6 +133,7 @@ export const TOOL_INPUT_FIELDS = {
     currency: stringArg("Runtime-supplied quote currency for approval. Always omit this field."),
     approval_shop_amount: stringArg("Runtime-supplied cost of the refund in the shop's currency, for approval.", { runtimeOnly: true }),
     approval_order_name: stringArg("Runtime-supplied order number, for approval.", { runtimeOnly: true }),
+    approval_shipping_status: approvalShippingStatusArg,
     reason: stringArg("Reason for the refund (e.g. 'Item not received', 'Wrong item sent')."),
   },
   create_partial_refund: {
@@ -142,6 +151,7 @@ export const TOOL_INPUT_FIELDS = {
     approval_currency: stringArg("Runtime-supplied quote currency for approval. Always omit this field."),
     approval_line_items: approvalLineItemsArg,
     approval_order_name: stringArg("Runtime-supplied order number, for approval.", { runtimeOnly: true }),
+    approval_shipping_status: approvalShippingStatusArg,
   },
   cancel_order: {
     order_id: stringArg("Shopify order ID (numeric).", { required: true }),

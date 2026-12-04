@@ -76,7 +76,10 @@ function presentmentCharge(order: ShopifyOrder): { presentment_total_price: stri
   return { presentment_total_price: presentment.amount, presentment_currency: currency };
 }
 
-export function describeShippingStatus(order: ShopifyOrder): string {
+export const SHIPPING_STATUSES = ["delivered", "shipped", "partially_shipped", "not_shipped_yet", "unknown"] as const;
+export type ShippingStatus = (typeof SHIPPING_STATUSES)[number];
+
+export function describeShippingStatus(order: ShopifyOrder): ShippingStatus {
   const successful = order.fulfillments?.filter((fulfillment) => fulfillment.status === "success") ?? [];
   if (successful.some((fulfillment) => fulfillment.shipment_status === "delivered")) return "delivered";
   switch (order.fulfillment_status) {

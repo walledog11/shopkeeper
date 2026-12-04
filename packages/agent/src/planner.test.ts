@@ -120,6 +120,7 @@ describe("planAgent capture loop", () => {
         amount: "42.00",
         currency: "USD",
         approval_order_name: "#9000004003",
+        approval_shipping_status: "not_shipped_yet",
       },
     }));
     expect(fetchMock).toHaveBeenCalledTimes(2);

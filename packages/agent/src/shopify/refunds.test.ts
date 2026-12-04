@@ -104,6 +104,7 @@ describe("createRefund full-refund input", () => {
       amount: "20.00",
       currency: "USD",
       approval_order_name: "#456",
+      approval_shipping_status: "not_shipped_yet",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

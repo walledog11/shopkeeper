@@ -13,6 +13,7 @@ import { calculateShopifyRefund, type RefundCalculation } from "./refund-calcula
 import { toolError, toolOk, toolPolicyBlock, toolUnknown, type ReceiptV1, type ToolResult } from "../tools/result.js";
 import { shopifyReceiptResults, shopifyFailureReceipt, shopifyReceiptEnvelope } from "./receipts.js";
 import { committedShopCents, refundShopCents } from "./refund-shop-money.js";
+import { describeShippingStatus, type ShippingStatus } from "./serializers.js";
 import type { ShopifyCalculatedRefundLineItem, ShopifyOrder, ShopifyTransaction } from "./types.js";
 import { centsToMoney, moneyToCents, optionalString, requireAmount, requireNumericId, ShopifyInputError } from "./validation.js";
 
@@ -175,6 +176,8 @@ interface PreparedFullRefund {
   shopCents: number;
   /** The order as the shop knows it ("#1048"), for the approval card. */
   orderName: string | null;
+  /** Whether its goods have gone out, for the approval card. */
+  shippingStatus: ShippingStatus;
 }
 
 async function prepareFullRefund(
@@ -276,6 +279,7 @@ async function prepareFullRefund(
   return {
     orderId, note, currency, refundLineItems, transactions, refundableCents, shopCents,
     orderName: order.name ?? null,
+    shippingStatus: describeShippingStatus(order),
   };
 }
 
@@ -292,10 +296,12 @@ export async function quoteFullRefundForApproval(
     currency: prepared.currency,
   };
   // Only the runtime names what the refund costs the shop, and only when that is
-  // not the amount quoted in the customer's currency, and which order it is.
+  // not the amount quoted in the customer's currency, which order it is, and
+  // whether it has shipped.
   delete bound.approval_shop_amount;
   delete bound.approval_order_name;
   if (prepared.orderName) bound.approval_order_name = prepared.orderName;
+  bound.approval_shipping_status = prepared.shippingStatus;
   if (prepared.shopCents !== prepared.refundableCents) {
     bound.approval_shop_amount = centsToMoney(prepared.shopCents);
   }
