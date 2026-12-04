@@ -115,7 +115,7 @@ const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$/;
 // The merchant names a sale's end in their store's own time; Shopify takes an
 // instant. Read again when the approved sale starts, so a later yes still ends
 // it when they said.
-function saleEnd(raw: string, timeZone: string): Date {
+export function saleEnd(raw: string, timeZone: string): Date {
   const match = LOCAL_DATE_TIME.exec(raw.trim());
   if (!match) throw new ShopifyInputError('ends_at must be a date and time such as 2026-12-06T23:59.');
   const [year, month, day, hour, minute] = match.slice(1).map(Number) as [number, number, number, number, number];

@@ -39,7 +39,7 @@ interface GetTicketInput {
 
 interface DraftTicketReplyInput {
   ticket_id: string;
-  instruction: string;
+  instruction?: string;
 }
 
 interface DraftEmailInput {
@@ -57,6 +57,9 @@ interface CloseTicketInput {
 }
 
 const TICKET_NOT_IN_INBOX = 'Error: no ticket with that id is in the inbox.';
+// What the dashboard's Draft button asks for when the merchant names no content:
+// a reply written from the ticket and the store's policies.
+const PLAIN_DRAFT_INSTRUCTION = 'draft a reply';
 const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const LIST_LIMIT = 20;
@@ -277,10 +280,10 @@ export function buildOperatorInboxTools(
   const draftTicketReply = defineTool({
     name: 'draft_ticket_reply',
     description:
-      'Draft a reply to the customer on one of the inbox tickets. Nothing is sent: the reply is drafted on their ticket and the merchant gets the exact text to approve. Takes any ticket id from the briefing or from list_active_tickets. This is how you answer a customer who already has a ticket; draft_email is for contacting someone who does not.',
+      'Draft a reply to the customer on one of the inbox tickets. Nothing is sent: the reply is planned on their ticket, and the merchant gets the exact text to approve, or what stops it when it can\'t be written yet. Takes any ticket id from the briefing or from list_active_tickets. This is how you answer a customer who already has a ticket; draft_email is for contacting someone who does not.',
     fields: {
       ticket_id: stringArg('The ticket id from the briefing or list_active_tickets.', { required: true }),
-      instruction: stringArg('What the reply should tell the customer, from what the merchant said.', { required: true }),
+      instruction: stringArg('What the merchant wants the customer told, in their words. Leave it out when they only asked for a reply: the reply is written from the ticket and the store\'s policies.'),
     },
     category: 'internal',
     group: 'thread',
@@ -291,7 +294,7 @@ export function buildOperatorInboxTools(
       const thread = await findInboxThread(organizationId, input.ticket_id);
       if (!thread) return toolNotFound(TICKET_NOT_IN_INBOX);
 
-      const instruction = input.instruction.trim();
+      const instruction = input.instruction?.trim() || PLAIN_DRAFT_INSTRUCTION;
       // One draft per instruction per merchant message, so a retried turn
       // re-reads its request instead of opening a second one.
       const dedupeKey = ctx.agentRequestId
@@ -308,7 +311,7 @@ export function buildOperatorInboxTools(
         throw error;
       }
       draftedThisTurn.add(thread.id);
-      return toolOk('Drafting the reply on that ticket. The merchant gets the exact text to approve; nothing has been sent yet.');
+      return toolOk('Drafting the reply on that ticket; nothing has been sent. It reaches the merchant on its own, as the exact text to approve or as what stops it, so say it is on its way, not that it is written.');
     },
   });
 

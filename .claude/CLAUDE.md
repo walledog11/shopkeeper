@@ -195,8 +195,9 @@ These are the product. Do not loosen one without saying so in the PR.
   (`packages/agent/src/model-cost.ts`), and do the same when Anthropic changes a price.
   The parity test only checks the two tables agree; an unpriced model is not refused in
   production — `recordSpend` logs and drops it, so its calls never count against the cap.
-- **Agent-path changes land through a PR**, where CI runs the free eval preflight. Paid
-  evals (`test:evals*`, `EVAL_RUN=1`) run only when the user asks.
+- **Agent-path changes land through a PR**, where CI runs the free eval preflight. Run
+  `npm run simulate:operator` before opening one and put its report in the PR (TESTING.md).
+  Paid evals (`test:evals*`, `EVAL_RUN=1`) run only when the user asks.
 - **Planning:** update [docs/ROADMAP.md](../docs/ROADMAP.md) — delete closed items, add
   new ones in a line or two. Do not create a new plan, audit or evidence doc per feature;
   a design that needs writing down goes in the PR description.

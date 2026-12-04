@@ -2,7 +2,9 @@
 // so the dashboard customers / orders UI has activity to render next to the
 // in-process simulator catalog.
 //
-// Run: node scripts/seed-local-demo-store.mjs
+// Run: node scripts/seed-local-demo-store.mjs [--org <organization id>]
+// Without --org it seeds the newest workspace that simulate:operator did not make.
+import { parseArgs } from 'node:util';
 import { loadLocalEnv } from './load-local-env.mjs';
 
 loadLocalEnv();
@@ -56,7 +58,9 @@ const FIXTURES = [
 ];
 
 async function main() {
+  const { values } = parseArgs({ options: { org: { type: 'string' } } });
   const org = await db.organization.findFirst({
+    where: values.org ? { id: values.org } : { NOT: { clerkOrgId: { startsWith: 'simulate_operator_' } } },
     orderBy: { createdAt: 'desc' },
     include: {
       integrations: {
@@ -66,7 +70,9 @@ async function main() {
     },
   });
   if (!org) {
-    throw new Error('No local organization found. Start the dashboard and complete onboarding first.');
+    throw new Error(values.org
+      ? `No workspace ${values.org}.`
+      : 'No local organization found. Start the dashboard and complete onboarding first.');
   }
 
   const simulated = org.integrations.find((row) => (
