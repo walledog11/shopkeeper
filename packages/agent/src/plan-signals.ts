@@ -48,7 +48,7 @@ export const PLAN_SIGNAL_MESSAGES: Record<ProducedPlanSignalCode, string> = {
   unnamed_line_item_target:
     "Shopify doesn't show the item a step targets on that order, so the step can't say which item it changes and cannot be approved as written.",
   quote_refused:
-    "Shopify wouldn't price this step (the order may already be refunded, unpaid or changed), so the card can't show its amount and it cannot be approved as written.",
+    "Shopify wouldn't confirm this step (the order may already be refunded, unpaid or changed, or the gift card's customer isn't in the store), so the card can't show what it does and it cannot be approved as written.",
   damage_photo_attached:
     "The customer sent photos of the damage - check them before approving.",
   reply_promises_follow_up:

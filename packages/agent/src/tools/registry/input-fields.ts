@@ -226,6 +226,9 @@ export const TOOL_INPUT_FIELDS = {
     customer_id: stringArg("Resolved Shopify customer ID (numeric). Required so Shopify delivers the gift card code to this customer.", { required: true }),
     reason: stringArg("Short internal reason for the gesture (e.g. 'damaged item'). Used only as a note inside Shopify."),
     expires_in_days: numberArg("Optional whole number of days until the gift card expires. Omit for no expiry."),
+    approval_customer_name: stringArg("Runtime-supplied name of the customer the card goes to, for approval.", { runtimeOnly: true }),
+    approval_customer_email: stringArg("Runtime-supplied email Shopify sends the code to, for approval.", { runtimeOnly: true }),
+    approval_currency: stringArg("Runtime-supplied shop currency the card is issued in, for approval.", { runtimeOnly: true }),
   },
   attach_return_label: {
     order_id: stringArg("Shopify order ID (numeric) whose open return the label belongs to.", { required: true }),

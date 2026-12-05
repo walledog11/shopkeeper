@@ -1,11 +1,12 @@
+import { optionalString } from "./shopify/validation.js";
 import { APPROVAL_LINE_ITEM_CHANGES, type ApprovalLineItem } from "./tools/registry/types.js";
 
 /**
  * How an approval card names what a write will do, from the approval facts the
- * planner bound from Shopify: the items a line-item write targets, and the
- * refund a cancellation or a full refund makes. Both the dashboard and the phone card render
- * through here, so the two cannot describe one proposal differently. A proposal
- * without bound facts renders as it did before.
+ * planner bound from Shopify: the items a line-item write targets, the refund a
+ * cancellation or a full refund makes, and who a gift card goes to. Both the
+ * dashboard and the phone card render through here, so the two cannot describe
+ * one proposal differently. A proposal without bound facts renders as it did before.
  */
 
 function isApprovalLineItem(value: unknown): value is ApprovalLineItem {
@@ -99,6 +100,19 @@ export function lineItemWriteSentence(tool: string, input: unknown): string | nu
       return Number(amount) === 0
         ? `Cancel ${order} (nothing to refund)`
         : `Cancel ${order} and refund ${quote}`;
+    }
+    case "create_gift_card": {
+      // Who the card goes to as Shopify names them, and where Shopify emails
+      // the code once the card exists.
+      const fields = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+      const name = optionalString(fields.approval_customer_name);
+      const email = optionalString(fields.approval_customer_email);
+      const quote = formatQuote(fields.amount, fields.approval_currency);
+      if ((!name && !email) || !quote) return null;
+      const days = fields.expires_in_days;
+      const expiry = typeof days === "number" ? `, expiring in ${days} day${days === 1 ? "" : "s"}` : "";
+      const card = `Create a ${quote} gift card${name ? ` for ${name}` : ""}${expiry}`;
+      return email ? `${card}${expiry ? "," : ""} and email the code to ${email}` : card;
     }
     case "create_return": {
       const returned = of("return");

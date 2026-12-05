@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { lineItemWriteSentence } from "../line-item-display.js";
 import { jsonResponse } from "../testing/json-response.js";
-import { createGiftCard } from "./gift-cards.js";
+import { createGiftCard, quoteGiftCardForApproval } from "./gift-cards.js";
 import { shopifyIdempotencyKey } from "./client.js";
+import { ShopifyInputError } from "./validation.js";
 
 const ctx = {
   shop: "test-store.myshopify.com",
@@ -262,5 +264,59 @@ describe("createGiftCard", () => {
         code: "invalid_gift_card_input",
       },
     });
+  });
+});
+
+describe("quoteGiftCardForApproval", () => {
+  function stubShopify(customer: Record<string, unknown> | null) {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => jsonResponse({
+      data: (JSON.parse(init.body) as { query: string }).query.includes("ShopkeeperShop")
+        ? {
+            shop: {
+              id: "gid://shopify/Shop/1",
+              name: "Test Store",
+              myshopifyDomain: ctx.shop,
+              currencyCode: "EUR",
+              plan: { publicDisplayName: "Basic", partnerDevelopment: false },
+            },
+          }
+        : { customer },
+    })));
+  }
+
+  it("names who Shopify sends a held card to, in the shop's currency", async () => {
+    stubShopify({
+      legacyResourceId: "1003",
+      firstName: "Priya",
+      lastName: "Raman",
+      defaultEmailAddress: { emailAddress: "priya.raman@example.com" },
+      defaultPhoneNumber: null,
+      numberOfOrders: "2",
+      amountSpent: { amount: "120.00", currencyCode: "EUR" },
+      note: null,
+      createdAt: "2026-01-01T00:00:00Z",
+      defaultAddress: null,
+    });
+
+    const bound = await quoteGiftCardForApproval(
+      { amount: "25.00", customer_id: "1003", approval_customer_name: "Someone Else" },
+      ctx,
+    );
+
+    expect(bound).toMatchObject({
+      approval_customer_name: "Priya Raman",
+      approval_customer_email: "priya.raman@example.com",
+      approval_currency: "EUR",
+    });
+    expect(lineItemWriteSentence("create_gift_card", bound)).toBe(
+      "Create a EUR 25.00 gift card for Priya Raman and email the code to priya.raman@example.com",
+    );
+  });
+
+  it("refuses to hold a card for a customer Shopify doesn't have", async () => {
+    stubShopify(null);
+
+    await expect(quoteGiftCardForApproval({ amount: "25.00", customer_id: "4040" }, ctx))
+      .rejects.toBeInstanceOf(ShopifyInputError);
   });
 });

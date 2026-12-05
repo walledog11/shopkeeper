@@ -272,8 +272,11 @@ function buildHomeActionDisplayFromTool(
       break
     }
     case "create_gift_card": {
+      // Who it goes to, when the planner bound them from Shopify.
+      const sentence = lineItemWriteSentence(step.tool, input)
       const amount = input.amount
-      if (typeof amount === "string" || typeof amount === "number") {
+      if (sentence) chipLabel = sentence
+      else if (typeof amount === "string" || typeof amount === "number") {
         chipLabel = `Create $${String(amount).replace(/^\$/, "").trim()} gift card`
       }
       break

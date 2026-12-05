@@ -41,7 +41,7 @@ export function validatePlan(params: {
    * card would show only IDs, and a wrong line reads exactly like the right one.
    */
   unnamedTargetIds?: ReadonlySet<string>;
-  /** Refunds and cancellations Shopify refused to price, so the card has no amount to approve. */
+  /** Writes Shopify refused to quote, so the card can't show what they do. */
   refusedQuoteIds?: ReadonlySet<string>;
   /** The host's own tools in the plan, which parse with their own definitions. */
   moduleTools?: Record<string, AgentToolDefinition>;
