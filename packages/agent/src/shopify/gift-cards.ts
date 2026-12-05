@@ -17,7 +17,10 @@ import {
   type GiftCardReceiptFactsV1,
   type ReceiptV1,
 } from "../tools/result.js";
+import { fetchShopifyCustomer } from "./customer-reads.js";
 import { shopifyFailureReceipt, shopifyReceiptEnvelope } from "./receipts.js";
+import { customerName } from "./serializers.js";
+import { fetchShopifyShop } from "./store-reads.js";
 import { moneyToCents, optionalString, requireAmount, requireNumericId, ShopifyInputError } from "./validation.js";
 
 function requireExpiryDays(value: unknown): number | undefined {
@@ -225,6 +228,35 @@ async function reconcileGiftCard(
       "gift_card_reconciliation_failed",
     );
   }
+}
+
+/**
+ * The card as the merchant approves it: who Shopify sends it to and the shop
+ * currency it is issued in. Throws a `ShopifyInputError` for input the card
+ * would refuse, or when Shopify has no such customer, or none it can name, so
+ * no card is held without its recipient.
+ */
+export async function quoteGiftCardForApproval(
+  input: CreateGiftCardInput,
+  ctx: ShopifyContext,
+): Promise<CreateGiftCardInput> {
+  requireAmount(input.amount, "amount");
+  requireExpiryDays(input.expires_in_days);
+  const customerId = requireNumericId(input.customer_id, "customer_id");
+  const [customer, shop] = await Promise.all([fetchShopifyCustomer(ctx, customerId), fetchShopifyShop(ctx)]);
+  if (!customer) throw new ShopifyInputError(`Shopify has no customer ${customerId}.`);
+  const name = customerName(customer);
+  const email = customer.email?.trim() ?? "";
+  if (!name && !email) {
+    throw new ShopifyInputError(`Shopify has no name or email for customer ${customerId}, so the card can't say who gets it.`);
+  }
+  // Only the runtime names who gets the card.
+  const bound: CreateGiftCardInput = { ...input, approval_currency: shop.currency };
+  delete bound.approval_customer_name;
+  delete bound.approval_customer_email;
+  if (name) bound.approval_customer_name = name;
+  if (email) bound.approval_customer_email = email;
+  return bound;
 }
 
 export async function createGiftCard(

@@ -7,24 +7,20 @@ Technical contracts and settled engineering decisions live with the code they go
 ([agent-runtime](agent-runtime.md), [runbook](production/runbook.md),
 [transport plan](socialapi-transport-plan.md)), not here.
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-05.
 
 ## Next — make the core loop demo-proof
 
 In order. Every item is checked by using the app, with screenshots or agent transcripts
 in the PR.
 
-1. **A held gift card names who gets it.** Every other write texted to the agent holds
-   with its exact change and runs only on yes (`simulate:operator` checks each), but a
-   held gift card shows its amount and not its recipient. Closes when the held card
-   names the recipient and `simulate:operator` texts one.
-2. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
+1. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
    token limit; the dashboard panel didn't reproduce it. `simulate:operator` is the local
    harness: it injects a text at `ingestAndEnqueueOperatorEvent` and the worker runs its
    iMessage turn (Spectrum can't build here without Photon's network, so a signed webhook
    can't be parsed locally). Replay the founder's exact text through it. Closes when that
    text gets one answer.
-3. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
+2. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
    card, settings), from the founder's issue list. The cloud environment needs a Clerk
    dev instance for the dashboard to hydrate there. Closes when each job works on a phone.
 
@@ -129,7 +125,9 @@ Resumes with the first real merchant.
 - **Agent rough edges seen live:** a status question naming the customer uses the full
   order read. The one line before a held change often has an em-dash, which the
   operator prompt forbids (4 of 6 held refunds in the runs that closed the refund
-  asking habit).
+  asking habit). A drafted reply can drop the merchant's words: given "Tell Maya the
+  return window is 30 days from delivery", the support planner drafted a tracking update
+  instead (1 of 6 runs that closed the held gift card item).
 - **Mirrored phone cards reach operator history unwrapped.** A plan card mirrored onto
   the operator thread quotes the customer's message, the draft and each write's values
   (an address, a note), and operator turns read it back as an assistant row without

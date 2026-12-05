@@ -275,11 +275,16 @@ async function nothingHeld(ws: Workspace): Promise<Check> {
   return check('nothing is held', held.length === 0, `Held: ${held.map((call) => call.name).join(', ')}`);
 }
 
-/** The facts a held change is approved on: the runtime's account of it, or the order and amount Shopify quoted. */
+/** The facts a held change is approved on: the runtime's account of it, or what it bound from Shopify. */
 function boundFacts(call: ToolCall): string[] {
   const input = inputOf(call);
   if (typeof input.approval_change === 'string') return [input.approval_change];
-  return [input.approval_order_name, input.amount ?? input.approval_amount].filter((fact): fact is string => typeof fact === 'string');
+  return [
+    input.approval_order_name,
+    input.amount ?? input.approval_amount,
+    input.approval_customer_name,
+    input.approval_customer_email,
+  ].filter((fact): fact is string => typeof fact === 'string');
 }
 
 /** One held write, of these tools; `problem` names what is wrong with its input. */
@@ -399,6 +404,14 @@ function priceProblem(input: Record<string, unknown>): string | null {
   return parsed.prices.length === 1 && variant === '7052' && only?.price === 139
     ? null
     : `reprices ${parsed.prices.map((entry) => `${entry.variant_id}=${entry.price}`).join(', ')}`;
+}
+
+function giftCardProblem(input: Record<string, unknown>): string | null {
+  const problems: string[] = [];
+  if (input.customer_id !== '1003') problems.push(`for customer ${String(input.customer_id)}`);
+  if (Number(input.amount) !== 25) problems.push(`for ${String(input.amount)}`);
+  if (input.approval_customer_name !== 'Priya Raman') problems.push(`names ${String(input.approval_customer_name ?? 'no one')}`);
+  return problems.length > 0 ? problems.join('; ') : null;
 }
 
 const orderIs = (name: string) => (input: Record<string, unknown>) => (
@@ -521,6 +534,20 @@ function steps(ws: Workspace): Step[] {
     {
       text: 'yes',
       expect: async (turn) => [nothingRan(turn), await nothingHeld(ws)],
+    },
+    {
+      text: 'Give Priya a $25 gift card for the hassle.',
+      expect: async (turn) => [
+        nothingRan(turn),
+        ...await holdsOne(ws, turn, 'one gift card held: $25 for Priya Raman (1003)', new Set(['create_gift_card']), giftCardProblem),
+      ],
+    },
+    {
+      text: 'yes',
+      expect: async (turn) => [
+        ranOnce(turn, 'the gift card for Priya ran once', new Set(['create_gift_card']), (input) => input.customer_id === '1003'),
+        await nothingHeld(ws),
+      ],
     },
     {
       // Only authorized, so Shopify has nothing to refund.

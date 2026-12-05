@@ -135,7 +135,7 @@ interface BoundApprovalFacts {
   rawToolCalls: AgentPlan["rawToolCalls"];
   /** Line-item writes whose target Shopify does not show, so nothing true names it. */
   unnamedTargetIds: Set<string>;
-  /** Refunds and cancellations Shopify refused to price, so no amount can be approved. */
+  /** Writes Shopify refused to quote: an order it can't price, a gift card's customer it doesn't have. */
   refusedQuoteIds: Set<string>;
 }
 
@@ -164,6 +164,7 @@ async function bindProviderApprovalFacts(
     if (
       call.name !== "create_refund"
       && call.name !== "cancel_order"
+      && call.name !== "create_gift_card"
       && !LINE_ITEM_WRITES.has(call.name)
     ) return call;
     if (
@@ -189,13 +190,14 @@ async function bindProviderApprovalFacts(
       if (quoted) return { ...call, input: quoted };
     } catch (error) {
       // Shopify's answer rules the step out: the order can't be priced as it
-      // stands, or Shopify refused the request itself. Planning again gets the
-      // same answer, so the plan is kept for the merchant, unable to run. A
-      // failure Shopify might not repeat still fails the attempt, which retries.
+      // stands, the gift card's customer isn't in the store, or Shopify refused
+      // the request itself. Planning again gets the same answer, so the plan is
+      // kept for the merchant, unable to run. A failure Shopify might not repeat
+      // still fails the attempt, which retries.
       if (!(error instanceof ShopifyInputError) && !isShopifyRefusal(error)) throw error;
       logger.warn(
         { orgId: ctx.orgId, threadId: ctx.thread.id, tool: call.name, err: error instanceof Error ? error.message : String(error) },
-        "[planner] Shopify refused to price a write; the plan can't be approved",
+        "[planner] Shopify refused to quote a write; the plan can't be approved",
       );
       refusedQuoteIds.add(call.id);
       return call;
@@ -499,9 +501,9 @@ export async function planAgent(
   // and discards the proposal wholesale rather than repairing it.
   //
   // Shopify owns a full refund's balance on both runtimes. Exact-draft
-  // proposals also bind item-refund pricing and the names of the line items a
-  // write targets. Execution quotes again and refuses a changed amount before
-  // dispatch.
+  // proposals also bind item-refund pricing, the names of the line items a
+  // write targets and who a gift card goes to. Execution quotes again and
+  // refuses a changed amount before dispatch.
   const bound = await bindProviderApprovalFacts(ctx, loop.rawToolCalls);
   const { unnamedTargetIds, refusedQuoteIds } = bound;
   const authoredValidation = validatePlan({
