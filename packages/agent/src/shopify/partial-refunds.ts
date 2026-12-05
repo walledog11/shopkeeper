@@ -23,6 +23,7 @@ import type { ApprovalLineItem, CreatePartialRefundInput } from "../tools/regist
 import type { OrgSettings } from "../types.js";
 import type { ShopifyOrder, ShopifyOrderLineItem, ShopifyTransaction } from "./types.js";
 import { orderLineItemName } from "./approval-line-items.js";
+import { describeShippingStatus, type ShippingStatus } from "./serializers.js";
 
 const partialRefundReceipts = shopifyReceiptResults("create_partial_refund", "order");
 
@@ -175,6 +176,8 @@ interface PreparedPartialRefund {
   lineItems: ApprovalLineItem[];
   /** The order as the shop knows it ("#1048"), for the approval card. */
   orderName: string | null;
+  /** Whether its goods have gone out, for the approval card. */
+  shippingStatus: ShippingStatus;
 }
 
 async function preparePartialRefund(
@@ -263,6 +266,7 @@ async function preparePartialRefund(
   return {
     orderId, items, note, currency, calculatedCents, shopCents, suggested, lineItems,
     orderName: order.name ?? null,
+    shippingStatus: describeShippingStatus(order),
   };
 }
 
@@ -282,6 +286,7 @@ export async function quotePartialRefundForApproval(
     approval_currency: prepared.currency,
     approval_line_items: prepared.lineItems,
     ...(prepared.orderName ? { approval_order_name: prepared.orderName } : {}),
+    approval_shipping_status: prepared.shippingStatus,
   };
 }
 

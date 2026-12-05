@@ -51,6 +51,19 @@ export function formatApprovalQuote(input: unknown): string | null {
 }
 
 /**
+ * A refund's goods that Shopify says haven't all gone out, as the card names
+ * them: a refund doesn't stop them shipping. Nothing once they have shipped,
+ * or when the quote bound no status.
+ */
+function unshipped(input: unknown): string {
+  switch ((input as { approval_shipping_status?: unknown } | null)?.approval_shipping_status) {
+    case "not_shipped_yet": return ", which hasn't shipped";
+    case "partially_shipped": return ", which has only partly shipped";
+    default: return "";
+  }
+}
+
+/**
  * The step as one sentence naming its items, e.g. "Refund $8.50 for 1x Linen
  * Napkin - Special", or a full refund's quote: "Refund CAD 48.65 for the whole
  * order (costs you $34.90)". Null when the proposal carries nothing bound.
@@ -68,7 +81,7 @@ export function lineItemWriteSentence(tool: string, input: unknown): string | nu
       if (!quote) return null;
       const cost = formatQuote(fields.approval_shop_amount, null);
       const order = approvalOrder(input);
-      return `Refund ${quote} for the whole ${order ? `of ${order}` : "order"}${cost ? ` (costs you ${cost})` : ""}`;
+      return `Refund ${quote} for the whole ${order ? `of ${order}` : "order"}${cost ? ` (costs you ${cost})` : ""}${unshipped(input)}`;
     }
     case "create_partial_refund": {
       const refunded = of("refund");
@@ -76,7 +89,7 @@ export function lineItemWriteSentence(tool: string, input: unknown): string | nu
       const quote = formatApprovalQuote(input);
       const order = approvalOrder(input);
       const on = order ? ` on ${order}` : "";
-      return quote ? `Refund ${quote} for ${refunded}${on}` : `Refund ${refunded}${on}`;
+      return `${quote ? `Refund ${quote} for ${refunded}` : `Refund ${refunded}`}${on}${unshipped(input)}`;
     }
     case "cancel_order": {
       const quote = formatApprovalQuote(input);

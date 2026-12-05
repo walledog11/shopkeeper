@@ -14,22 +14,17 @@ Last updated: 2026-12-04.
 In order. Every item is checked by using the app, with screenshots or agent transcripts
 in the PR.
 
-1. **A texted refund asks instead of holding when its order looks off.** For a damage
-   claim on the one order that fits but Shopify shows unshipped (as when a merchant ships
-   without marking it fulfilled), the agent sometimes asks which order instead of
-   holding the refund and saying what looks off. It failed one of the last three
-   `simulate:operator` runs. Closes when `simulate:operator` passes three runs in a row.
-2. **A held gift card names who gets it.** Every other write texted to the agent holds
+1. **A held gift card names who gets it.** Every other write texted to the agent holds
    with its exact change and runs only on yes (`simulate:operator` checks each), but a
    held gift card shows its amount and not its recipient. Closes when the held card
    names the recipient and `simulate:operator` texts one.
-3. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
+2. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
    token limit; the dashboard panel didn't reproduce it. `simulate:operator` is the local
    harness: it injects a text at `ingestAndEnqueueOperatorEvent` and the worker runs its
    iMessage turn (Spectrum can't build here without Photon's network, so a signed webhook
    can't be parsed locally). Replay the founder's exact text through it. Closes when that
    text gets one answer.
-4. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
+3. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
    card, settings), from the founder's issue list. The cloud environment needs a Clerk
    dev instance for the dashboard to hydrate there. Closes when each job works on a phone.
 
@@ -132,7 +127,9 @@ Resumes with the first real merchant.
   20ms each before the first reply). Every step is timed in *Copy timeline*. SocialAPI
   has no typing or "Seen" for Instagram; ask the vendor.
 - **Agent rough edges seen live:** a status question naming the customer uses the full
-  order read.
+  order read. The one line before a held change often has an em-dash, which the
+  operator prompt forbids (4 of 6 held refunds in the runs that closed the refund
+  asking habit).
 - **Mirrored phone cards reach operator history unwrapped.** A plan card mirrored onto
   the operator thread quotes the customer's message, the draft and each write's values
   (an address, a note), and operator turns read it back as an assistant row without
