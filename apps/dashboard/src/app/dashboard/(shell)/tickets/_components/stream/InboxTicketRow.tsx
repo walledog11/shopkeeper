@@ -87,9 +87,6 @@ export function InboxTicketRow({
   const dim = row.isClosed
   const canAnswer = variant === "default" && row.decision === "answer" && Boolean(row.merchantQuestion)
   const showDecision = variant === "default" && (row.decision === "send" || row.decision === "review")
-  // Beside an action button a phone's first line has no room for the status as
-  // well as the name, so there the status moves above the title.
-  const hasRowAction = showDecision || canAnswer || (variant === "spam" && Boolean(actions.onRecover))
   // An answer row leads with what the agent is asking the merchant.
   const detail = canAnswer ? row.merchantQuestion : row.preview
   const inkClass = dim ? merchantMutedClass : merchantInkClass
@@ -133,13 +130,15 @@ export function InboxTicketRow({
               ) : null}
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              {status ? <StatusPill status={status} className={cn(hasRowAction && "hidden sm:inline")} /> : null}
+              {/* A phone's first line has no room for the status as well as the
+                  name, so there the status moves above the title. */}
+              {status ? <StatusPill status={status} className="hidden sm:inline" /> : null}
               <RelativeTime at={meta.lastMessageAt} className={cn("text-xs tabular-nums", merchantMutedClass)} />
             </div>
           </div>
 
           <div className="col-start-2 col-end-4 row-start-2 min-w-0 sm:col-end-3">
-            {status && hasRowAction ? <StatusPill status={status} className="mb-1 inline-block sm:hidden" /> : null}
+            {status ? <StatusPill status={status} className="mb-1 inline-block sm:hidden" /> : null}
             {variant !== "spam" ? (
               <p className={cn("truncate text-sm font-medium", inkClass)}>{row.headline}</p>
             ) : null}

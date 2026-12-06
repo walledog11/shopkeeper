@@ -23,7 +23,8 @@ export interface HomeNeedsAttentionItem {
   channelName: string
   timeAgo: string
   lastMessageAt: string
-  headline: string
+  /** What the ticket is about, from its AI title or summary; null rather than a copy of the message. */
+  headline: string | null
   contextLine: string
   proposalSummary: string
   actionText: string | null

@@ -75,7 +75,7 @@ export function useHomeData(
   const workflowSteps = useMemo(() => [
     { label: "Connect Shopify", href: "/dashboard/integrations", status: (hasShopify ? "done" : "pending") as "done" | "pending" },
     { label: "Set up email forwarding", href: "/dashboard/integrations", status: (hasEmailForwarding ? "done" : "pending") as "done" | "pending" },
-    { label: "Connect your phone (optional)", href: settingsSectionHref("briefing"), status: (hasPhoneBound ? "done" : "pending") as "done" | "pending", optional: true },
+    { label: "Connect your phone", href: settingsSectionHref("briefing"), status: (hasPhoneBound ? "done" : "pending") as "done" | "pending", optional: true },
     { label: "Receive first ticket", href: "/dashboard/tickets", status: (hasReceivedTicket ? "done" : "pending") as "done" | "pending" },
     { label: "Send first reply", href: "/dashboard/tickets", status: (home.hasSentReply ? "done" : "pending") as "done" | "pending" },
   ], [

@@ -1,13 +1,20 @@
 "use client"
 
 import MerchantAnswerForm from "@/components/agent/MerchantAnswerForm"
-import { SupportCardFooter } from "@/components/support-card/card"
+import {
+  SupportCardEscalationCallout,
+  SupportCardFooter,
+  SupportCardPrimaryButton,
+} from "@/components/support-card/card"
+import { supportCardSecondaryButtonClassName } from "@/components/support-card/styles"
 import type { MerchantAnswers } from "@shopkeeper/agent/types"
 import type { AgentPlan, PlanCardOutcome, RawToolCall } from "@/types"
+import { cn } from "@/lib/ui/cn"
 import ActionPlanCard from "./ActionPlanCard"
 
 export function PlanReviewSurface({
   customerName,
+  handoff,
   isExecuting,
   isRegenerating,
   layout,
@@ -23,6 +30,8 @@ export function PlanReviewSurface({
   threadId,
 }: {
   customerName: string
+  /** Set when the plan only escalates: a handoff the merchant never approves (decision O). */
+  handoff: { reason: string | null } | null
   isExecuting: boolean
   isRegenerating: boolean
   layout?: "default" | "mobile-sticky"
@@ -46,6 +55,33 @@ export function PlanReviewSurface({
             question={question}
             onAnswered={onAnswered}
           />
+        </div>
+      </SupportCardFooter>
+    )
+  }
+
+  if (handoff) {
+    return (
+      <SupportCardFooter className="pointer-events-auto p-0">
+        <div className="px-5 pb-4 sm:px-6" data-testid="plan-handoff">
+          <SupportCardEscalationCallout reason={handoff.reason} />
+          <div className="mt-3 flex gap-2">
+            {onEdit && (
+              <SupportCardPrimaryButton data-testid="plan-handoff-reply" onClick={onEdit} className="flex-1">
+                Reply myself
+              </SupportCardPrimaryButton>
+            )}
+            {onDismiss && (
+              <button
+                type="button"
+                data-testid="plan-handoff-dismiss"
+                onClick={onDismiss}
+                className={cn(supportCardSecondaryButtonClassName, "flex-1")}
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
         </div>
       </SupportCardFooter>
     )

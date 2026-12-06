@@ -4,6 +4,7 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/ui/cn"
 import type { HomeActionDisplay } from "@shopkeeper/agent/plan-preview"
+import { AGENT_DISPLAY_NAME } from "@shopkeeper/agent/settings"
 import {
   BUBBLE_TONE,
   isInboundTone,
@@ -119,9 +120,7 @@ export function SupportCardEscalationCallout({ reason }: { reason: string | null
         Needs a human — no reply drafted
       </p>
       <p className="mt-1 text-sm leading-relaxed text-[#6b5d4f]">
-        {reason
-          ? reason
-          : "Shopkeeper flagged this for you instead of sending a customer message. Open the ticket to reply or re-draft."}
+        {reason || `${AGENT_DISPLAY_NAME} flagged this for you instead of sending a customer message.`}
       </p>
     </div>
   )

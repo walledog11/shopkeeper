@@ -3,7 +3,7 @@
 import type { MerchantAnswers } from "@shopkeeper/agent/types"
 import { useCallback, useMemo, useState, type Ref } from "react"
 import { AnimatePresence, LazyMotion, domAnimation, m } from "motion/react"
-import { decideAutonomy } from "@shopkeeper/agent/autonomy"
+import { decideAutonomy, isEscalationOnlyPlan } from "@shopkeeper/agent/autonomy"
 import { planReplyText } from "@shopkeeper/agent/plan-preview"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
 import Composer from "./Composer"
@@ -71,10 +71,16 @@ export default function ConversationComposerArea({
   composer,
 }: Props) {
   const isMobile = useMediaQuery("(max-width: 767px)") === true
-  const merchantQuestion = useMemo(() => {
-    if (!pendingPlan) return null
+  const { merchantQuestion, handoff } = useMemo(() => {
+    if (!pendingPlan) return { merchantQuestion: null, handoff: null }
     const verdict = decideAutonomy(pendingPlan, null)
-    return verdict.kind === "needs_merchant_input" ? verdict.question : null
+    return {
+      merchantQuestion: verdict.kind === "needs_merchant_input" ? verdict.question : null,
+      // The same test the server refuses an approval with (decision O).
+      handoff: isEscalationOnlyPlan(pendingPlan.rawToolCalls)
+        ? { reason: verdict.kind === "escalate" ? verdict.escalationReason : null }
+        : null,
+    }
   }, [pendingPlan])
   const [mobileManualEditState, setMobileManualEditState] = useState<MobileManualEditState>(() => ({
     pendingPlan,
@@ -148,6 +154,7 @@ export default function ConversationComposerArea({
             ) : pendingPlan ? (
               <PlanReviewSurface
                 customerName={composer.customerName}
+                handoff={handoff}
                 isExecuting={isPlanExecuting}
                 isRegenerating={isRegenerating}
                 layout="mobile-sticky"
@@ -178,6 +185,7 @@ export default function ConversationComposerArea({
           >
             <PlanReviewSurface
               customerName={composer.customerName}
+              handoff={handoff}
               isExecuting={isPlanExecuting}
               isRegenerating={isRegenerating}
               onAnswered={onAnswered}

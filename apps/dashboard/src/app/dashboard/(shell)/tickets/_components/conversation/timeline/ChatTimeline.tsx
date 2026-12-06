@@ -120,7 +120,7 @@ export default function ChatTimeline({
                 <span className="text-xs text-faint">·</span>
                 <button type="button"
                   onClick={() => onRetrySend?.(msg.id)}
-                  className="text-xs font-semibold text-red-600 hover:text-red-700 transition-colors"
+                  className="-m-2 p-2 text-xs font-semibold text-red-600 hover:text-red-700 transition-colors"
                 >
                   Retry
                 </button>
@@ -168,7 +168,7 @@ export default function ChatTimeline({
             <span className="text-xs text-faint">·</span>
             <button type="button"
               onClick={() => onRetry?.(failedMessage.id)}
-              className="text-xs font-semibold text-red-600 hover:text-red-700 transition-colors"
+              className="-m-2 p-2 text-xs font-semibold text-red-600 hover:text-red-700 transition-colors"
             >
               Retry
             </button>
