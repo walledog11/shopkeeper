@@ -9,18 +9,10 @@ Technical contracts and settled engineering decisions live with the code they go
 
 Last updated: 2026-12-06.
 
-## Next — make the core loop demo-proof
+## Next — the first real merchant
 
-Every item is checked by using the app, with screenshots or agent transcripts in the PR.
-
-1. **Back closes an open ticket on a phone.** The inbox opens a ticket full-screen
-   without a history entry, so a back swipe leaves the inbox instead of closing the
-   ticket (the close button works). Closes when back from a ticket opened in the inbox
-   returns to the inbox, and back from a `?thread=` link still leaves.
-
-## Paused — the first real merchant
-
-Resumes when *Next* is done, in this order.
+In this order. Every item is checked by using the app, with screenshots or agent
+transcripts in the PR.
 
 1. **Run an unlinked Instagram sender's damage claim with a photo** through order
    confirmation. Closes when the agent asks for the order, then its email or zip, then a
