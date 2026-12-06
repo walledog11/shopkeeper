@@ -14,6 +14,8 @@ const { db } = await import('@shopkeeper/db');
 const now = Date.now();
 const ago = (minutes) => new Date(now - minutes * 60_000);
 
+// aiTitle and aiSummary are what the inbound classifier would have written, so
+// the demo's cards read the way they do on a live store.
 const FIXTURES = [
   {
     name: 'Maya Ellison',
@@ -24,6 +26,8 @@ const FIXTURES = [
     tag: 'Shipping',
     minutesAgo: 18,
     customerText: "Hi! I ordered the flax duvet set (order #1042) and the tracking hasn't moved in five days. Is it lost?",
+    aiTitle: 'Where Is Order #1042',
+    aiSummary: "Customer says tracking for order #1042, a flax duvet set, hasn't moved in five days and asks whether it is lost.",
   },
   {
     name: 'Devon Park',
@@ -34,6 +38,8 @@ const FIXTURES = [
     tag: 'Returns',
     minutesAgo: 44,
     customerText: 'The duvet arrived with a six-inch tear along the bottom seam. Order #1051 — I would like a refund.',
+    aiTitle: 'Torn Duvet Refund Request',
+    aiSummary: 'Customer received the duvet from order #1051 with a six-inch tear along the bottom seam and wants a refund.',
   },
   {
     name: 'Priya Raman',
@@ -44,6 +50,8 @@ const FIXTURES = [
     tag: 'needs_human',
     minutesAgo: 130,
     customerText: "This is my third email about order #1033. If I don't hear back today I'm filing a chargeback.",
+    aiTitle: 'Third Email About Order #1033',
+    aiSummary: "Customer has emailed three times about order #1033 and will file a chargeback if they don't hear back today.",
   },
   {
     name: 'Rina Kobayashi',
@@ -54,6 +62,8 @@ const FIXTURES = [
     tag: 'Product Inquiry',
     minutesAgo: 96,
     customerText: 'do the framed prints ship to canada? and is there duty on top',
+    aiTitle: 'Framed Prints Shipping to Canada',
+    aiSummary: 'Customer asks whether framed prints ship to Canada and whether duty is charged on top.',
   },
 ];
 
@@ -124,7 +134,8 @@ async function main() {
         shopifyCustomerId: fixture.shopifyCustomerId,
         lastMessageAt: ago(fixture.minutesAgo),
         lastMessageSenderType: 'customer',
-        aiSummary: fixture.customerText,
+        aiTitle: fixture.aiTitle,
+        aiSummary: fixture.aiSummary,
       },
     });
     await db.message.create({

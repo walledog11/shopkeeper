@@ -1,6 +1,7 @@
 import { ArrowUp, Loader2 } from "lucide-react"
 import type { CSSProperties, KeyboardEvent, RefObject } from "react"
 import type { WalkthroughItem } from "@/lib/agent/panel"
+import { AGENT_DISPLAY_NAME } from "@shopkeeper/agent/settings"
 
 export function AgentChatComposer({
   compact,
@@ -37,9 +38,12 @@ export function AgentChatComposer({
 }) {
   const placeholder = currentWalkthroughItem
     ? "Ask about this ticket\u2026"
-    : compact
-      ? "Check order #1042, draft a reply to Sarah\u2026"
-      : "Ask about orders, draft replies, update customers\u2026"
+    : pill
+      // The pill is the search bar's composer, which a phone opens empty.
+      ? `Search or ask ${AGENT_DISPLAY_NAME}\u2026`
+      : compact
+        ? "Check order #1042, draft a reply to Sarah\u2026"
+        : "Ask about orders, draft replies, update customers\u2026"
 
   const stopControl = (canStop || isStopping) && (
     <button
@@ -64,7 +68,7 @@ export function AgentChatComposer({
             onChange={e => setInput(e.target.value)}
             onKeyDown={onComposerKeyDown}
             disabled={isRunning}
-            placeholder="Write a message..."
+            placeholder={placeholder}
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none leading-5 min-h-[24px] max-h-20"
             style={{ fieldSizing: "content" } as CSSProperties}
           />

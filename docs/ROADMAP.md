@@ -7,27 +7,16 @@ Technical contracts and settled engineering decisions live with the code they go
 ([agent-runtime](agent-runtime.md), [runbook](production/runbook.md),
 [transport plan](socialapi-transport-plan.md)), not here.
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-06.
 
 ## Next — make the core loop demo-proof
 
-In order. Every item is checked by using the app, with screenshots or agent transcripts
-in the PR.
+Every item is checked by using the app, with screenshots or agent transcripts in the PR.
 
-1. **The iMessage loop.** The founder's texts sometimes spin until "too many requests" or a
-   token limit; the dashboard panel didn't reproduce it. `simulate:operator` is the local
-   harness: it injects a text at `ingestAndEnqueueOperatorEvent` and the worker runs its
-   iMessage turn (Spectrum can't build here without Photon's network, so a signed webhook
-   can't be parsed locally). Replay the founder's exact text through it. Closes when that
-   text gets one answer.
-2. **A phone pass on the five screens a pilot touches** (home, inbox, ticket, approval
-   card, settings), from the founder's issue list. The cloud environment needs a Clerk
-   dev instance for the dashboard to hydrate there. Closes when each job works on a phone.
-
-Alongside, on a deadline: **expiring Shopify offline tokens, before 2027-01-01** (built;
-runbook *Shopify access tokens*). Closes when the gateway holds `SHOPIFY_CLIENT_ID` and
-`SHOPIFY_CLIENT_SECRET` and the dev store's integration has a refresh token: opening the
-app in Shopify admin, or the next daily token-health run, swaps its non-expiring token.
+1. **Back closes an open ticket on a phone.** The inbox opens a ticket full-screen
+   without a history entry, so a back swipe leaves the inbox instead of closing the
+   ticket (the close button works). Closes when back from a ticket opened in the inbox
+   returns to the inbox, and back from a `?thread=` link still leaves.
 
 ## Paused — the first real merchant
 
@@ -184,6 +173,7 @@ Resumes with the first real merchant.
 
 | Trigger | Work |
 | --- | --- |
+| The founder's iMessage text spins until "too many requests" or a token limit again | Search the gateway's Railway logs for `Photon` and `spectrum.webhook` at that minute, and confirm Photon posts to the gateway's `/webhooks/photon`. Found 2026-12-06: no text had reached production since Nov 5, while the gateway, Redis, the phone link, the iMessage config and the worker were all healthy. Spectrum answers Photon 200 before `ingestInboundImessageMessage` runs (its comment says otherwise), so a failed ingest is never redelivered and shows only as `Spectrum delivery failed (async)`; store the event before acknowledging. `simulate:operator` replays a text from `ingestAndEnqueueOperatorEvent` onward |
 | Pilot installs open | Text JOIN to the iMessage line: a fixed script saves a waitlist entry, then the setup link goes out in that thread, which becomes the merchant's line to Shopkeeper. Before then a link to the waitlist form does the same job, and the founder doesn't follow up by text |
 | A merchant asks for account binding | Storefront chat Customer Account OAuth (blockers in the storefront doc) |
 | A merchant asks to change a line quantity | Quantity edits in `edit_shopify_order` |

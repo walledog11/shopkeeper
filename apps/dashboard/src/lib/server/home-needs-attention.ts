@@ -6,6 +6,7 @@ import {
   buildPlanPreview,
   buildHomeActionDisplay,
   planReplyText,
+  summaryHeadline,
 } from "@shopkeeper/agent/plan-preview"
 import type { HomeNeedsAttentionItem } from "@/lib/home/summary-contract"
 import { toAttachmentDisplayUrl } from "@/lib/attachments/blob-ref"
@@ -90,7 +91,9 @@ export async function loadNeedsAttention(
       channelName: getChannelInfo(thread.channelType as ChannelType).name,
       timeAgo: formatRelativeTime(waitingSince, now),
       lastMessageAt: waitingSince.toISOString(),
-      headline: thread.aiTitle?.trim() || copy.headline,
+      // The card shows the customer's message in full, so a headline that
+      // would only repeat it is left out.
+      headline: thread.aiTitle?.trim() || summaryHeadline(thread.aiSummary),
       contextLine: copy.context,
       proposalSummary: copy.proposal,
       actionText: copy.actionText,

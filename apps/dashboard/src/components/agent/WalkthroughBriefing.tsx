@@ -80,7 +80,8 @@ export function WalkthroughCard({
           )}
           {item.customerName && (
             <>
-              <span className="truncate min-w-0">{item.customerName}</span>
+              {/* The name, not the headline, gives way last on a narrow screen. */}
+              <span className="max-w-[50%] shrink-0 truncate">{item.customerName}</span>
               <span className="shrink-0 text-foreground/25">·</span>
             </>
           )}

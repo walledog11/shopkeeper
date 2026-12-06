@@ -120,6 +120,11 @@ function subjectFromSummary(summary: string): string {
   return trim(stripped[0].toUpperCase() + stripped.slice(1), 100)
 }
 
+/** The subject line the AI summary gives, or null when there is no usable summary. */
+export function summaryHeadline(aiSummary: string | null): string | null {
+  return aiSummary?.trim() && !isLowQualitySummary(aiSummary) ? subjectFromSummary(aiSummary) : null
+}
+
 // Display only: the condition clause of a signal message, without the advice
 // that follows it. Never used to decide anything — that reads `code`.
 function signalLead(message: string): string {
@@ -318,11 +323,8 @@ export function buildPlanPreview(
   const action = plan ? findActionStep(plan) : null
   const proposal = buildProposal(plan, action)
   const actionText = action ? (action.description ? trim(action.description, 160) : (action.label || null)) : null
-  const usableSummary = aiSummary?.trim() && !isLowQualitySummary(aiSummary) ? aiSummary : null
-  const headline =
-    usableSummary ? subjectFromSummary(usableSummary) :
-    firstMessage?.trim() ? trim(firstMessage, 100) :
-    "New customer message"
+  const headline = summaryHeadline(aiSummary)
+    ?? (firstMessage?.trim() ? trim(firstMessage, 100) : "New customer message")
   const context = action && aiSummary?.trim() ? trim(aiSummary, 140) : ""
   return { headline, context, proposal, actionText, orderRef: plan ? orderRefFromPlan(plan) : null }
 }
