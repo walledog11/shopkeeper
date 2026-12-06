@@ -33,9 +33,10 @@ transcripts in the PR.
    same customer and a reply reaches them. If SocialAPI issues new author IDs on
    reconnect, record that in the transport plan (invariant 6) instead.
 5. **Re-prove every Shopify write after the GraphQL rewrite.** #254–#256 replaced every
-   Shopify read and write, and evals cannot see this layer. Run `canary:shopify-mutations
-   -- --validate`, then `-- --execute` on the dev store, and one `simulate:refund`. Closes
-   when every write passes and no Shopify write has changed since.
+   Shopify read and write, and evals cannot see this layer. With production env, run
+   `canary:shopify-mutations -- --validate`, then `-- --execute` on the dev store (every
+   write tool has a family), and one `simulate:refund`. Closes when every family passes
+   and no Shopify write has changed since.
 6. **Install the Shopify app on a real, non-dev store.** First check its distribution in
    the Partner dashboard; it can't be changed once chosen. Custom distribution installs on
    one store (or one Plus organization), so it can't serve item 7. Public distribution

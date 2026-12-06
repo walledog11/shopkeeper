@@ -27,25 +27,33 @@ loadLocalEnv();
 const { db } = await import('@shopkeeper/db');
 const {
   shopifyGraphql,
+  addShopifyCustomerNote,
   attachReturnLabel,
   calculateShopifyRefund,
   cancelOrder,
   createExchange,
+  createFlashSale,
   createGiftCard,
+  createPartialRefund,
   createRefund,
   createReturn,
   createShopifyOrder,
   editShopifyOrder,
+  endFlashSale,
   fetchFulfillableFulfillmentOrders,
   fetchReturnableLineItems,
   fetchShopifyCustomerDefaultAddress,
+  fetchShopifyOrder,
   fetchShopifyShop,
   fulfillOrder,
+  loadVariantPrices,
   OPEN_RETURN_STATUSES,
   probeUnknownShopifyMutation,
+  setVariantPrices,
   SHOPIFY_MUTATION_DOCUMENTS,
   SHOPIFY_QUERY_DOCUMENTS,
   skippedMutationDocument,
+  updateShopifyCustomerInfo,
   updateShopifyOrderAddress,
 } = await import('@shopkeeper/agent/shopify');
 const { missingShopifyScopes } = await import('@shopkeeper/agent/shopify/integration-health');
@@ -402,7 +410,7 @@ async function createCanaryCustomer(ctx, operationId) {
       firstName: 'Canary',
       lastName: 'Shopkeeper',
       tags: ['shopkeeper-canary'],
-      note: `Shopkeeper gift-card canary ${operationId}`,
+      note: `Shopkeeper canary ${operationId}`,
     },
   }, { maxRetries: 0 });
   const userErrors = data.customerCreate?.userErrors ?? [];
@@ -777,7 +785,8 @@ async function resolveReturnFixture(ctx, orderIds) {
 function worstStatus(statuses) {
   if (statuses.includes('error')) return 'error';
   if (statuses.includes('unknown')) return 'unknown';
-  return 'ok';
+  // A refused or not-found step is not a pass either.
+  return statuses.find((status) => status !== 'ok') ?? 'ok';
 }
 
 function worstProbeOutcome(outcomes) {
@@ -1621,6 +1630,199 @@ async function runCanaries(ctx, inspection, returnFixture, exchangeFixture) {
     }));
   }
 
+  // The item-level refund path refund_full never takes, on a new paid test order
+  // so no other family's order is touched.
+  if (shouldRun('partial_refund') && inspection.shop.mutationsAllowed) {
+    results.push(await runFamily('partial_refund', async () => {
+      const operationId = `${operationBase}:create_partial_refund`;
+      const variants = (await loadActiveVariants(ctx))
+        .filter((entry) => entry.priceCents != null && entry.priceCents > 0)
+        .slice(0, 2);
+      const totalCents = variants.reduce((sum, variant) => sum + variant.priceCents, 0);
+      const fixture = await createCanaryOrderFixture(ctx, {
+        family: 'partial-refund',
+        variants,
+        financialStatus: 'PAID',
+        transaction: {
+          amountSet: {
+            shopMoney: {
+              amount: (totalCents / 100).toFixed(2),
+              currencyCode: inspection.shop.currency,
+            },
+          },
+          gateway: 'shopkeeper_canary',
+          kind: 'SALE',
+          status: 'SUCCESS',
+          test: true,
+        },
+      });
+      const order = await fetchShopifyOrder(ctx, fixture.id, { lineItems: 250 });
+      const lineItem = order?.line_items?.[0];
+      if (lineItem?.id === undefined || lineItem?.id === null) {
+        throw new Error(`Test order ${fixture.name ?? fixture.id} came back without line items.`);
+      }
+      const input = {
+        order_id: fixture.id,
+        items: [{ line_item_id: String(lineItem.id), quantity: 1 }],
+        reason: 'Shopkeeper mutation canary',
+      };
+      // The executor normally supplies the daily-budget reservation and the
+      // workspace cap; a canary refund spends no merchant's budget.
+      const result = await createPartialRefund(
+        input,
+        { ...ctx, operationId, reserveCompensation: async () => ({ kind: 'reserved' }) },
+        { maxRefundAmount: null },
+      );
+      const probe = await probeUnknownShopifyMutation('create_partial_refund', input, { ...ctx, operationId });
+      return {
+        status: result.status,
+        message: result.message,
+        orderId: fixture.id,
+        orderName: fixture.name,
+        refundedLine: lineItem.title,
+        refundedCents: result.refundedCents,
+        probeOutcome: probe.outcome,
+        probeMessage: probe.message,
+      };
+    }));
+  }
+
+  if (shouldRun('customer_record') && inspection.shop.mutationsAllowed) {
+    results.push(await runFamily('customer_record', async () => {
+      const customer = await createCanaryCustomer(ctx, `${operationBase}:customer_record`);
+      const steps = [];
+
+      const infoOperationId = `${operationBase}:update_shopify_customer_info`;
+      const infoInput = {
+        customer_id: customer.id,
+        last_name: `Verified ${Date.now()}`,
+        email: `shopkeeper-canary+${Date.now()}-updated@example.com`,
+      };
+      const info = await updateShopifyCustomerInfo(infoInput, { ...ctx, operationId: infoOperationId });
+      const infoProbe = await probeUnknownShopifyMutation(
+        'update_shopify_customer_info',
+        infoInput,
+        { ...ctx, operationId: infoOperationId },
+      );
+      steps.push({
+        tool: 'update_shopify_customer_info',
+        status: info.status,
+        message: info.message,
+        probeOutcome: infoProbe.outcome,
+        probeMessage: infoProbe.message,
+      });
+
+      const noteOperationId = `${operationBase}:add_shopify_customer_note`;
+      const noteInput = { customer_id: customer.id, note: `Shopkeeper note canary ${noteOperationId}` };
+      const note = await addShopifyCustomerNote(noteInput, { ...ctx, operationId: noteOperationId });
+      const noteProbe = await probeUnknownShopifyMutation(
+        'add_shopify_customer_note',
+        noteInput,
+        { ...ctx, operationId: noteOperationId },
+      );
+      steps.push({
+        tool: 'add_shopify_customer_note',
+        status: note.status,
+        message: note.message,
+        probeOutcome: noteProbe.outcome,
+        probeMessage: noteProbe.message,
+      });
+
+      return {
+        status: worstStatus(steps.map((step) => step.status)),
+        message: steps.map((step) => `${step.tool}: ${step.message}`).join(' | '),
+        customerId: customer.id,
+        probeOutcome: worstProbeOutcome(steps.map((step) => step.probeOutcome)),
+        steps,
+      };
+    }));
+  }
+
+  // A sale and a price edit change what shoppers pay for a real product, not a
+  // test order, so they run only on a development store whatever the flags say.
+  // Neither tool has a reconciliation probe; each reads the store back instead.
+  if (shouldRun('flash_sale') && inspection.shop.isDevelopmentPlan) {
+    results.push(await runFamily('flash_sale', async () => {
+      const [variant] = await loadActiveVariants(ctx);
+      if (!variant) throw new Error('Cannot run the flash sale canary: the store has no active product variant.');
+      const saleById = async (id) => (await shopifyGraphql(
+        ctx,
+        SHOPIFY_QUERY_DOCUMENTS.flashSaleById.document,
+        { id },
+        { maxRetries: 1 },
+      )).automaticDiscountNode;
+
+      const createOperationId = `${operationBase}:create_flash_sale`;
+      const created = await createFlashSale({
+        applies_to: 'variants',
+        variant_ids: [variant.id],
+        discount_percentage: 1,
+        // Expires on its own if the end step never runs.
+        ends_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+        name: 'Shopkeeper canary sale',
+      }, { ...ctx, operationId: createOperationId });
+      const saleId = created.data?.flashSaleId ?? null;
+      const steps = [{ tool: 'create_flash_sale', status: created.status, message: created.message }];
+      const presentAfterCreate = saleId ? Boolean(await saleById(saleId)) : false;
+
+      let goneAfterEnd = false;
+      if (saleId) {
+        const endOperationId = `${operationBase}:end_flash_sale`;
+        const ended = await endFlashSale({ flash_sale_id: saleId }, { ...ctx, operationId: endOperationId });
+        steps.push({ tool: 'end_flash_sale', status: ended.status, message: ended.message });
+        goneAfterEnd = !(await saleById(saleId));
+      }
+
+      return {
+        status: worstStatus(steps.map((step) => step.status)),
+        message: steps.map((step) => `${step.tool}: ${step.message}`).join(' | '),
+        variant: variant.title,
+        saleId,
+        stepsRun: steps.length,
+        readBackMatches: steps.length === 2 && presentAfterCreate && goneAfterEnd,
+        steps,
+      };
+    }));
+  }
+
+  if (shouldRun('variant_price') && inspection.shop.isDevelopmentPlan) {
+    results.push(await runFamily('variant_price', async () => {
+      const variant = (await loadActiveVariants(ctx))
+        .find((entry) => entry.priceCents != null && entry.priceCents > 0);
+      if (!variant) throw new Error('Cannot run the price canary: the store has no positive-price active variant.');
+      const readCents = async () => moneyToCents(
+        (await loadVariantPrices(ctx, [`gid://shopify/ProductVariant/${variant.id}`])).variants[0]?.price,
+      );
+      const original = (variant.priceCents / 100).toFixed(2);
+      const changed = ((variant.priceCents + 1) / 100).toFixed(2);
+
+      const set = await setVariantPrices(
+        { prices: [{ variant_id: variant.id, price: changed }] },
+        { ...ctx, operationId: `${operationBase}:set_variant_prices` },
+      );
+      const centsAfterSet = await readCents();
+      // Put back the way a merchant would: a second write with the recorded price.
+      const restore = await setVariantPrices(
+        { prices: [{ variant_id: variant.id, price: original }] },
+        { ...ctx, operationId: `${operationBase}:restore_variant_price` },
+      );
+      const centsAfterRestore = await readCents();
+      const steps = [
+        { tool: 'set_variant_prices', status: set.status, message: set.message, priceCents: centsAfterSet },
+        { tool: 'set_variant_prices (restore)', status: restore.status, message: restore.message, priceCents: centsAfterRestore },
+      ];
+
+      return {
+        status: worstStatus(steps.map((step) => step.status)),
+        message: steps.map((step) => `${step.tool}: ${step.message}`).join(' | '),
+        variant: variant.title,
+        originalPrice: original,
+        readBackMatches: centsAfterSet === variant.priceCents + 1 && centsAfterRestore === variant.priceCents,
+        steps,
+      };
+    }));
+  }
+
   return results;
 }
 
@@ -1724,6 +1926,16 @@ if (EXECUTE && inspection.shop.mutationsAllowed && shouldRun('exchange') && !exc
     `Exchange canary skipped: ${exchangeFixture?.reason ?? 'a fulfilled test fixture could not be created'}.`,
   );
 }
+if (
+  EXECUTE
+  && inspection.shop.mutationsAllowed
+  && !inspection.shop.isDevelopmentPlan
+  && (shouldRun('flash_sale') || shouldRun('variant_price'))
+) {
+  report.notes.push(
+    'Flash sale and price canaries skipped: they change what shoppers pay for a real product, so they run only on a development store.',
+  );
+}
 if (EXECUTE && inspection.shop.mutationsAllowed && shouldRun('refund_full') && !selectFullRefundOrder(inspection)) {
   report.notes.push(
     'Full-refund canary skipped: no unrefunded test order was available. It needs a paid,'
@@ -1793,6 +2005,7 @@ const failed = report.canaries.filter((entry) => (
   || entry.status !== 'ok'
   || entry.matchesOrderTotal === false
   || entry.customerAddressMatches === false
+  || entry.readBackMatches === false
   || (entry.status === 'ok' && entry.probeOutcome !== undefined && entry.probeOutcome !== 'committed')
 ));
 if (EXECUTE && failed.length > 0) {
