@@ -1236,12 +1236,16 @@ async function runQueryValidation(ctx) {
     if (!shouldRun(name)) continue;
 
     const startedAt = Date.now();
+    const document = entry.skipRootField
+      ? skippedMutationDocument({ document: entry.document, rootField: entry.skipRootField })
+      : entry.document;
     try {
-      await shopifyGraphql(ctx, entry.document, entry.variables, { maxRetries: 0 });
+      await shopifyGraphql(ctx, document, entry.variables, { maxRetries: 0 });
       results.push({
         document: name,
         outcome: 'valid',
         durationMs: Date.now() - startedAt,
+        ...(entry.skipRootField ? { skipped: entry.skipRootField } : {}),
       });
     } catch (error) {
       results.push({
