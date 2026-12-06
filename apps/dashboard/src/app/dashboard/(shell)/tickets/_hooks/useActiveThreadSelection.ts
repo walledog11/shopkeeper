@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import useSWR from 'swr'
 import { fetcher } from '@/lib/api/fetcher'
 import { REALTIME_ENABLED } from '@/lib/realtime/config'
@@ -45,6 +45,19 @@ function createLoadingTicket(threadId: string): Ticket {
 /** Fallback poll while a conversation is open — complements SSE list revalidation. */
 const ACTIVE_THREAD_REFRESH_MS = REALTIME_ENABLED ? 30_000 : 15_000
 
+/** `history.state` key on the entry the inbox pushed to open a ticket. */
+const OPENED_IN_INBOX = 'inboxThreadId'
+
+// The current URL with `thread` set or removed. `correct` goes either way: that
+// hint belongs to the ticket of the link that carried it.
+function inboxUrl(threadId: string | null): string {
+  const url = new URL(window.location.href)
+  url.searchParams.delete('correct')
+  if (threadId) url.searchParams.set('thread', threadId)
+  else url.searchParams.delete('thread')
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
 function mergeMessages(older: ActiveThreadData, newer: ActiveThreadData): ActiveThreadData {
   const messages = new Map(older.thread.messages.map(message => [message.id, message]))
   for (const message of newer.thread.messages) messages.set(message.id, message)
@@ -65,19 +78,27 @@ export function useActiveThreadSelection({
   knownThreads,
 }: UseActiveThreadSelectionProps) {
   const isVisible = useDocumentVisible()
-  const [selectedActiveTicketId, setSelectedActiveTicketId] = useState<string | null>(null)
-  const [dismissedQueryThreadId, setDismissedQueryThreadId] = useState<string | null>(null)
-  const queryActiveTicketId = queryThreadId && dismissedQueryThreadId !== queryThreadId ? queryThreadId : null
-  const activeTicketId = queryActiveTicketId ?? selectedActiveTicketId
-  const setActiveTicketId = useCallback((
-    value: string | null | ((current: string | null) => string | null),
-  ) => {
+  // The open ticket is the URL's, so the browser's back closes it. Opening one
+  // here pushes a history entry, and closing it goes back past that entry. A
+  // ticket the page was opened on (a `?thread=` link) has no entry of its own:
+  // closing it only drops the parameter, and back still leaves the inbox.
+  const activeTicketId = queryThreadId
+  const closingTicketId = useRef<string | null>(null)
+  const setActiveTicketId = useCallback((value: SetStateAction<string | null>) => {
     const next = typeof value === 'function' ? value(activeTicketId) : value
-    if (queryActiveTicketId && next !== queryActiveTicketId) {
-      setDismissedQueryThreadId(queryActiveTicketId)
+    if (next === activeTicketId) return
+    if (next) {
+      closingTicketId.current = null
+      window.history.pushState({ [OPENED_IN_INBOX]: next }, '', inboxUrl(next))
+    } else if (window.history.state?.[OPENED_IN_INBOX] === activeTicketId) {
+      // A second close before the first back lands would leave the inbox.
+      if (closingTicketId.current === activeTicketId) return
+      closingTicketId.current = activeTicketId
+      window.history.back()
+    } else {
+      window.history.replaceState(null, '', inboxUrl(null))
     }
-    setSelectedActiveTicketId(next)
-  }, [activeTicketId, queryActiveTicketId])
+  }, [activeTicketId])
 
   const activeThreadKey = activeTicketId ? `/api/threads/${activeTicketId}` : null
   const [history, setHistory] = useState<ActiveThreadData | null>(null)
