@@ -1,6 +1,6 @@
 import logger from "@shopkeeper/agent/logger"
 import { recordManualMerchantReplyForThread } from "@shopkeeper/agent/request-outcome"
-import { THREAD_STATUS } from "@shopkeeper/agent/thread-constants"
+import { handoffAcknowledgementKey, THREAD_STATUS } from "@shopkeeper/agent/thread-constants"
 import { db, SenderType } from "@shopkeeper/db"
 import type { MessagingHost } from "./host.js"
 import { dispatchInstagramDirect } from "./instagram.js"
@@ -73,14 +73,15 @@ export async function dispatchAcknowledgement(
     orderBy: [{ sentAt: "desc" }, { id: "desc" }],
     select: { id: true },
   })
-  const key = `handoff-ack:${thread.id}:${lastReply?.id ?? "start"}`
+  const key = handoffAcknowledgementKey(thread.id, lastReply?.id ?? null)
   const claimed = await db.message.createMany({
     data: {
       threadId: thread.id,
       organizationId: thread.organizationId,
       senderType: SenderType.note,
       externalMessageId: key,
-      contentText: `Sent automatically to the customer: "${text}"`,
+      // Exactly what the customer receives, which the ticket shows them as sent.
+      contentText: text,
     },
     skipDuplicates: true,
   })

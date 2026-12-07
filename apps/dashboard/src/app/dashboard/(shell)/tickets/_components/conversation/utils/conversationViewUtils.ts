@@ -8,7 +8,9 @@ export interface ConversationPartitions {
 export function partitionConversationMessages(
   messages: Ticket["messages"],
 ): ConversationPartitions {
-  const chatMessages = messages.filter(message => message.sender !== "note")
+  // A holding line is a note only so it never counts as a reply; the customer
+  // read it, so the conversation shows it.
+  const chatMessages = messages.filter(message => message.sender !== "note" || message.sentAutomatically)
 
   return {
     chatMessages,

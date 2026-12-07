@@ -7,7 +7,7 @@ Technical contracts and settled engineering decisions live with the code they go
 ([agent-runtime](agent-runtime.md), [runbook](production/runbook.md),
 [transport plan](socialapi-transport-plan.md)), not here.
 
-Last updated: 2026-12-06.
+Last updated: 2026-12-07.
 
 ## Next — the first real merchant
 
@@ -19,6 +19,8 @@ transcripts in the PR.
    photo; the SocialAPI gallery photo is stored on the ticket; and the merchant gets one
    card: the confirmation line, photos and the proposed resolution. `simulate:refund
    --damage` checks it while you send the photo from the customer's Instagram account.
+   Its refund is the first end-to-end agent refund since the GraphQL rewrite; the
+   mutation canary has proved each Shopify write on its own.
 2. **Close SocialAPI vendor diligence** before any external merchant's data flows: DPA,
    written retention/deletion answers and the terms §11.4 contradiction. When SocialAPI
    answers, add its retention to `/privacy`. Gates are in [socialapi-s0-diligence](production/socialapi-s0-diligence-2026-09-07.md).
@@ -32,18 +34,13 @@ transcripts in the PR.
    the brand's listing and, after reconnecting, the same sender's next DM lands on the
    same customer and a reply reaches them. If SocialAPI issues new author IDs on
    reconnect, record that in the transport plan (invariant 6) instead.
-5. **Re-prove every Shopify write after the GraphQL rewrite.** #254–#256 replaced every
-   Shopify read and write, and evals cannot see this layer. With production env, run
-   `canary:shopify-mutations -- --validate`, then `-- --execute` on the dev store (every
-   write tool has a family), and one `simulate:refund`. Closes when every family passes
-   and no Shopify write has changed since.
-6. **Install the Shopify app on a real, non-dev store.** First check its distribution in
+5. **Install the Shopify app on a real, non-dev store.** First check its distribution in
    the Partner dashboard; it can't be changed once chosen. Custom distribution installs on
-   one store (or one Plus organization), so it can't serve item 7. Public distribution
+   one store (or one Plus organization), so it can't serve item 6. Public distribution
    needs Shopify's app review before any non-development install, even unlisted (next
    section). Closes when the install grants every `SHOPIFY_OAUTH_SCOPES` scope and a
    missing scope shows the reconnect path.
-7. **Two supervised external merchants** complete real approved loops with no
+6. **Two supervised external merchants** complete real approved loops with no
    wrong-recipient, unauthorized-money, duplicate-action or lost-message incident.
 
 ## Paused — Shopify App Store submission

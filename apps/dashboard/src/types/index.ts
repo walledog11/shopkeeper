@@ -86,6 +86,7 @@ export interface Message {
   attachments: string[];
   sentAt: string;
   sendStatus?: string | null;
+  externalMessageId?: string | null;
 }
 
 export interface KbArticle {
@@ -200,6 +201,8 @@ export interface Ticket {
     author?: string;
     id: string;
     isAgentNote?: boolean;
+    /** A holding line the customer was sent without anyone acting. */
+    sentAutomatically?: boolean;
     attachments: string[];
     rating?: number | null;
     sendStatus?: string | null;
