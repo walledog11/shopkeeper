@@ -52,6 +52,7 @@ export const SHOPIFY_OAUTH_SCOPES = [
   "read_products",
   "write_products",
   "read_content",
+  "read_legal_policies",
   "read_gift_cards",
   "write_gift_cards",
   "write_discounts",

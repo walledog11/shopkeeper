@@ -62,6 +62,10 @@ export interface ShopifyQueryDocument {
   // Every id points at a resource that does not exist, so a validated query
   // returns nulls or empty connections rather than data.
   variables: Record<string, unknown>;
+  // A root field whose resolver raises on an id that does not exist instead of
+  // returning null. Validation sends it skipped, as it sends every mutation:
+  // Shopify still validates the document and coerces the variables.
+  skipRootField?: string;
 }
 
 export const SHOPIFY_QUERY_DOCUMENTS: Record<string, ShopifyQueryDocument> = {
@@ -123,6 +127,8 @@ export const SHOPIFY_QUERY_DOCUMENTS: Record<string, ShopifyQueryDocument> = {
   },
   exchangeQuote: {
     document: EXCHANGE_QUOTE_QUERY,
+    // Raises "Order was not found." for the fixture order.
+    skipRootField: "returnCalculate",
     variables: {
       input: {
         orderId: "gid://shopify/Order/1",
