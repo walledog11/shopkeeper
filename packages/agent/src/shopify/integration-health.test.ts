@@ -98,7 +98,7 @@ describe("missingShopifyScopes", () => {
   it("accepts a write grant in place of the implied read", () => {
     const impliedReads = SHOPIFY_OAUTH_SCOPES.filter((scope) => !scope.startsWith("read_"));
 
-    expect(missingShopifyScopes(impliedReads)).toEqual(["read_content"]);
+    expect(missingShopifyScopes(impliedReads)).toEqual(["read_content", "read_legal_policies"]);
   });
 
   it("ignores case and surrounding whitespace in the granted list", () => {

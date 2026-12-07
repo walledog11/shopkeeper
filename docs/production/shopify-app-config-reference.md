@@ -115,7 +115,8 @@ goes. The reasons, as the App Store submission asks for them:
 | `read_merchant_managed_fulfillment_orders`, `write_merchant_managed_fulfillment_orders` | Mark an order fulfilled, with tracking, when the merchant approves. |
 | `read_returns`, `write_returns` | Open a return or exchange, attach a return label, and tell the merchant when a return closes. |
 | `read_products`, `write_products` | Answer product and stock questions; change the prices of named variants when the merchant approves. |
-| `read_content` | Import the store's published pages and policies into the agent's memory. |
+| `read_content` | Import the store's published pages into the agent's memory. |
+| `read_legal_policies` | Import the store's policies (refund, shipping, privacy, terms) into the agent's memory. |
 | `read_gift_cards`, `write_gift_cards` | Issue a gift card when the merchant approves, and confirm it after an interrupted response. |
 | `write_discounts` | Run a time-limited sale (an automatic discount that Shopify ends) when the merchant approves. |
 | `write_app_proxy` | Serve website chat from the store's own domain. |

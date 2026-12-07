@@ -1286,8 +1286,8 @@ async function runCanaries(ctx, inspection, returnFixture, exchangeFixture) {
     }));
   }
 
-  let testOrderId = inspection.recentOrders.candidateTestOrderId;
-  if (shouldRun('refund') && inspection.shop.mutationsAllowed && !testOrderId) {
+  let fullRefundOrder = selectFullRefundOrder(inspection);
+  if (shouldRun('refund') && inspection.shop.mutationsAllowed && !inspection.recentOrders.candidateTestOrderId) {
     const variants = await loadActiveVariants(ctx);
     const variant = variants.find((entry) => entry.priceCents != null && entry.priceCents > 0);
     if (!variant) {
@@ -1311,10 +1311,17 @@ async function runCanaries(ctx, inspection, returnFixture, exchangeFixture) {
         test: true,
       },
     });
-    testOrderId = fixture.id;
+    // Refunded in this run, at the total Shopify holds for it, as a candidate
+    // from the order scan would be. Left for the next run, a store with no test
+    // orders never ran refund_full on the first.
+    const created = await fetchShopifyOrder(ctx, fixture.id);
+    fullRefundOrder = {
+      id: fixture.id,
+      name: fixture.name,
+      total: created?.current_total_price ?? created?.total_price ?? amount,
+    };
   }
   // Refund canaries exercise only the agent-supported exact full-refund path.
-  const fullRefundOrder = selectFullRefundOrder(inspection);
   if (shouldRun('refund_full') && inspection.shop.mutationsAllowed && fullRefundOrder) {
     results.push(await runFamily('refund_full', async () => {
       const operationId = `${operationBase}:refund_full`;
@@ -1912,14 +1919,6 @@ if (EXECUTE && TEST_ORDERS_ONLY) {
     'Safety mode active: every selected family creates a new Shopify test order and never selects a live order.',
   );
 }
-if (
-  EXECUTE
-  && inspection.shop.mutationsAllowed
-  && shouldRun('refund')
-  && !report.canaries.some((entry) => entry.family === 'refund')
-) {
-  report.notes.push('Refund canary skipped: no recent test order was found.');
-}
 if (EXECUTE && inspection.shop.mutationsAllowed && shouldRun('return_label') && !returnFixture?.id) {
   report.notes.push(
     `Return-label canary skipped: ${returnFixture?.reason ?? 'a fulfilled test fixture could not be created'}.`,
@@ -1940,7 +1939,12 @@ if (
     'Flash sale and price canaries skipped: they change what shoppers pay for a real product, so they run only on a development store.',
   );
 }
-if (EXECUTE && inspection.shop.mutationsAllowed && shouldRun('refund_full') && !selectFullRefundOrder(inspection)) {
+if (
+  EXECUTE
+  && inspection.shop.mutationsAllowed
+  && shouldRun('refund_full')
+  && !report.canaries.some((entry) => entry.family === 'refund_full')
+) {
   report.notes.push(
     'Full-refund canary skipped: no unrefunded test order was available. It needs a paid,'
     + ' uncancelled test order that no other refund canary has touched.',
