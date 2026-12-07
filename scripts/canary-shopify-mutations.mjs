@@ -20,6 +20,7 @@
 // @skip(if: true) so nothing executes, and queries, sent as-is because a read
 // against a nonexistent id commits nothing.
 import { createHash, randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { loadLocalEnv } from './load-local-env.mjs';
 
 loadLocalEnv();
@@ -42,6 +43,7 @@ const {
   endFlashSale,
   fetchFulfillableFulfillmentOrders,
   fetchReturnableLineItems,
+  fetchShopifyCustomer,
   fetchShopifyCustomerDefaultAddress,
   fetchShopifyOrder,
   fetchShopifyShop,
@@ -460,6 +462,25 @@ function canaryAddressMatches(actual, expected) {
     || (expectedCountry === 'us' && actualCountries.includes('united states'));
 }
 
+// Shopify lets a development or trial store create five orders a minute and
+// refuses the next with a "Too many attempts" user error that carries no code.
+// A full run creates more than five (fixtures and create_shopify_order), so each
+// create waits for a slot. A skipped orderCreate executes nothing and does not
+// count. The margin over a minute covers request latency.
+const ORDER_CREATES_PER_WINDOW = 5;
+const ORDER_CREATE_WINDOW_MS = 62_000;
+const orderCreateStarts = [];
+
+async function awaitOrderCreateSlot() {
+  const fifthMostRecent = orderCreateStarts.at(-ORDER_CREATES_PER_WINDOW);
+  const waitMs = fifthMostRecent === undefined ? 0 : fifthMostRecent + ORDER_CREATE_WINDOW_MS - Date.now();
+  if (waitMs > 0) {
+    console.error(`Waiting ${Math.ceil(waitMs / 1000)}s: Shopify allows development and trial stores five new orders a minute.`);
+    await sleep(waitMs);
+  }
+  orderCreateStarts.push(Date.now());
+}
+
 async function createCanaryOrderFixture(
   ctx,
   {
@@ -523,6 +544,7 @@ async function createCanaryOrderFixture(
     throw new Error(`Shopify did not honor @skip for the ${family} fixture preflight.`);
   }
 
+  await awaitOrderCreateSlot();
   const data = await shopifyGraphql(
     ctx,
     CANARY_FULFILLED_ORDER_CREATE_MUTATION,
@@ -532,7 +554,7 @@ async function createCanaryOrderFixture(
   const userErrors = data.orderCreate?.userErrors ?? [];
   if (userErrors.length > 0) {
     throw new Error(
-      `Could not create ${family} test order: ${userErrors.map((error) => error.message).join(', ')}`,
+      `Could not create ${family} test order:${userErrors.map((error) => error.message).join(', ')}`,
     );
   }
   const order = data.orderCreate?.order;
@@ -696,6 +718,7 @@ async function createFulfilledTestOrder(ctx, variant, family) {
     throw new Error('Shopify did not honor @skip for the exchange fixture preflight.');
   }
 
+  await awaitOrderCreateSlot();
   const data = await shopifyGraphql(
     ctx,
     CANARY_FULFILLED_ORDER_CREATE_MUTATION,
@@ -704,7 +727,7 @@ async function createFulfilledTestOrder(ctx, variant, family) {
   );
   const userErrors = data.orderCreate?.userErrors ?? [];
   if (userErrors.length > 0) {
-    throw new Error(`Could not create fulfilled test order: ${userErrors.map((error) => error.message).join(', ')}`);
+    throw new Error(`Could not create fulfilled test order:${userErrors.map((error) => error.message).join(', ')}`);
   }
   const order = data.orderCreate?.order;
   if (!order?.id || order.test !== true) {
@@ -1368,8 +1391,9 @@ async function runCanaries(ctx, inspection, returnFixture, exchangeFixture) {
         country: 'US',
         line_items: [{ title: 'Canary line item', price: '1.00', quantity: 1 }],
       };
+      await awaitOrderCreateSlot();
       const result = await createShopifyOrder(input, { ...ctx, operationId }, { allowCustomLineItems: true });
-      const probe = await probeUnknownShopifyMutation('create_shopify_order', { email }, { ...ctx, operationId });
+      const probe = await probeUnknownShopifyMutation('create_shopify_order', input, { ...ctx, operationId });
       // `status` alone cannot tell a rejected mutation from an ambiguous one:
       // several branches return `unknown`, and only the message names which.
       return {
@@ -1726,24 +1750,23 @@ async function runCanaries(ctx, inspection, returnFixture, exchangeFixture) {
       const noteOperationId = `${operationBase}:add_shopify_customer_note`;
       const noteInput = { customer_id: customer.id, note: `Shopkeeper note canary ${noteOperationId}` };
       const note = await addShopifyCustomerNote(noteInput, { ...ctx, operationId: noteOperationId });
-      const noteProbe = await probeUnknownShopifyMutation(
-        'add_shopify_customer_note',
-        noteInput,
-        { ...ctx, operationId: noteOperationId },
-      );
+      // The note probe answers `still_unknown` by design: text already on the
+      // record cannot prove this append wrote it. So the note is read back.
+      const noteReadBack = String((await fetchShopifyCustomer(ctx, customer.id))?.note ?? '')
+        .includes(noteInput.note);
       steps.push({
         tool: 'add_shopify_customer_note',
         status: note.status,
         message: note.message,
-        probeOutcome: noteProbe.outcome,
-        probeMessage: noteProbe.message,
+        readBackMatches: noteReadBack,
       });
 
       return {
         status: worstStatus(steps.map((step) => step.status)),
         message: steps.map((step) => `${step.tool}: ${step.message}`).join(' | '),
         customerId: customer.id,
-        probeOutcome: worstProbeOutcome(steps.map((step) => step.probeOutcome)),
+        probeOutcome: infoProbe.outcome,
+        readBackMatches: noteReadBack,
         steps,
       };
     }));
