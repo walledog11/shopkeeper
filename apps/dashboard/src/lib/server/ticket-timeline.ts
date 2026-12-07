@@ -1,6 +1,10 @@
 import { db } from '@shopkeeper/db';
 import { readAgentPlanCacheRecordShape } from '@shopkeeper/agent/plan-cache-shape';
-import { isAgentNoteContent, stripAgentNotePrefix } from '@shopkeeper/agent/thread-constants';
+import {
+  isAgentNoteContent,
+  isHandoffAcknowledgement,
+  stripAgentNotePrefix,
+} from '@shopkeeper/agent/thread-constants';
 import { isAgentTurnContent } from '@shopkeeper/agent/tools';
 
 const MESSAGE_LIMIT = 200;
@@ -149,7 +153,15 @@ export async function loadTicketTimeline(organizationId: string, threadId: strin
       messages: {
         orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
         take: MESSAGE_LIMIT,
-        select: { id: true, sentAt: true, senderType: true, contentText: true, attachments: true, sendStatus: true },
+        select: {
+          id: true,
+          sentAt: true,
+          senderType: true,
+          contentText: true,
+          attachments: true,
+          sendStatus: true,
+          externalMessageId: true,
+        },
       },
       agentActions: {
         orderBy: { createdAt: 'asc' },
@@ -192,6 +204,7 @@ export async function loadTicketTimeline(organizationId: string, threadId: strin
       ? '(agent run record)'
       : oneLine(isAgentNoteContent(message.contentText) ? stripAgentNotePrefix(message.contentText ?? '') : message.contentText);
     const extras = [
+      isHandoffAcknowledgement(message) ? 'sent to the customer automatically' : null,
       message.attachments.length > 0 ? `${message.attachments.length} attachment(s)` : null,
       message.sendStatus && message.sendStatus !== 'sent' ? `send ${message.sendStatus}` : null,
     ].filter(Boolean).join(', ');

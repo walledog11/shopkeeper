@@ -71,3 +71,21 @@ export function stripAgentNotePrefix(contentText: string): string {
     ? contentText.slice(AGENT_NOTE_PREFIX.length)
     : contentText;
 }
+
+// The holding line a customer handed to a person receives is stored as a note,
+// so it never becomes the last conversation message a plan is checked against.
+// Its key is the once-per-wait claim and what marks the note as sent.
+const HANDOFF_ACKNOWLEDGEMENT_KEY_PREFIX = "handoff-ack:";
+
+export function handoffAcknowledgementKey(threadId: string, lastReplyId: string | null): string {
+  return `${HANDOFF_ACKNOWLEDGEMENT_KEY_PREFIX}${threadId}:${lastReplyId ?? "start"}`;
+}
+
+/** Whether a message row is a holding line the customer was sent. */
+export function isHandoffAcknowledgement(message: {
+  senderType: string;
+  externalMessageId?: string | null;
+}): boolean {
+  return message.senderType === SENDER_TYPE.NOTE
+    && Boolean(message.externalMessageId?.startsWith(HANDOFF_ACKNOWLEDGEMENT_KEY_PREFIX));
+}

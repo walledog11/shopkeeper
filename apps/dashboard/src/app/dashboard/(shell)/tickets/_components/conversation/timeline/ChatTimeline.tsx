@@ -56,7 +56,7 @@ export default function ChatTimeline({
   return (
     <>
       {messages.map((msg) => {
-        const isOutbound = msg.sender === "agent" || msg.sender === "ai"
+        const isOutbound = msg.sender === "agent" || msg.sender === "ai" || msg.sentAutomatically === true
         const isPending = isOutbound && (msg.sendStatus === "pending" || msg.sendStatus === "processing")
         const isFailed = isOutbound && msg.sendStatus === "failed"
         const isUnknown = isOutbound && msg.sendStatus === "unknown"
@@ -142,7 +142,9 @@ export default function ChatTimeline({
                 </span>
               </div>
             ) : (
-              <span className="text-xs text-faint mx-1">{msg.time}</span>
+              <span className="text-xs text-faint mx-1">
+                {msg.sentAutomatically ? `Sent automatically · ${msg.time}` : msg.time}
+              </span>
             )}
           </div>
         )

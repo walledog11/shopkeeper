@@ -5,7 +5,12 @@ import { formatRelativeTime, formatTime } from "@/lib/format/date";
 import { isAgentTurnContent } from "@shopkeeper/agent/tools";
 import { getCurrentPlanForThread } from "@shopkeeper/agent/plan-cache-shape";
 import { AGENT_DISPLAY_NAME } from "@shopkeeper/agent/settings";
-import { isAgentNoteContent, stripAgentNotePrefix, SENDER_TYPE } from "@shopkeeper/agent/thread-constants";
+import {
+  isAgentNoteContent,
+  isHandoffAcknowledgement,
+  stripAgentNotePrefix,
+  SENDER_TYPE,
+} from "@shopkeeper/agent/thread-constants";
 import type { Thread, Ticket } from "@/types";
 
 export function threadToTicket(thread: Thread): Ticket {
@@ -60,6 +65,7 @@ export function threadToTicket(thread: Thread): Ticket {
                 : "You"
               : undefined,
           isAgentNote,
+          sentAutomatically: isHandoffAcknowledgement(message),
           attachments: (message.attachments ?? []).map(toAttachmentDisplayUrl),
           sendStatus: message.sendStatus,
         }];
