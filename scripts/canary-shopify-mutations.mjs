@@ -166,8 +166,12 @@ function isFullRefundCandidate(order) {
     && String(order.financial_status ?? '').toLowerCase() === 'paid';
 }
 
+// The order the refundable check picked, not just the first paid one: a return
+// or exchange fixture is marked paid with no payment behind it, so nothing on
+// it can be refunded.
 function selectFullRefundOrder(inspection) {
-  return inspection.recentOrders.fullRefundCandidates[0] ?? null;
+  const { candidateTestOrderId, fullRefundCandidates } = inspection.recentOrders;
+  return fullRefundCandidates.find((order) => order.id === candidateTestOrderId) ?? null;
 }
 
 async function findRefundableTestOrder(ctx, testOrders) {
@@ -1969,8 +1973,8 @@ if (
   && !report.canaries.some((entry) => entry.family === 'refund_full')
 ) {
   report.notes.push(
-    'Full-refund canary skipped: no unrefunded test order was available. It needs a paid,'
-    + ' uncancelled test order that no other refund canary has touched.',
+    'Full-refund canary skipped: no unrefunded test order with a refundable payment was found.'
+    + ' Include the refund family, which creates one.',
   );
 }
 
