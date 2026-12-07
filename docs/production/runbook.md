@@ -1056,7 +1056,8 @@ run --service shopkeeper --environment production -- …`):
    every `FAIL`: unapplied migrations, a second workspace on the same Instagram account, a missing
    Shopify connection or phone, an unfinished workspace deletion, any Instagram customer history
    (each with the command that erases it). It lists orders a full refund can use, with the email
-   and zip the order confirmation asks for.
+   and zip the order confirmation asks for. The test handle is the account that DMs the store,
+   never the store's own account.
 2. `npm run erase:customer -- --workspace <clerk_org_id> --instagram <test handle> --execute`
    erases the test customer, so the DM opens a new conversation with no photo asks, confirmations
    or waiting cards left from an earlier run. The handle matches the stored name or the sender id

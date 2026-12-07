@@ -22,12 +22,16 @@ export async function findInstagramConversations(
   if (!apiKey) return { ok: false, reason: 'SOCIALAPI_API_KEY is not set' };
   const integration = await db.integration.findFirst({
     where: { organizationId, platform: 'ig_dm', lifecycleStatus: 'active', providerAccountId: { not: null } },
-    select: { providerAccountId: true },
+    select: { providerAccountId: true, fromEmail: true },
   });
   if (!integration?.providerAccountId) return { ok: false, reason: 'no SocialAPI Instagram connection' };
+  const wanted = handle.toLowerCase();
+  // A SocialAPI connection keeps the store's own username in fromEmail.
+  if (integration.fromEmail?.replace(/^@/, '').toLowerCase() === wanted) {
+    return { ok: false, reason: `${handle} is the store's own account; pass the handle that sends the store DMs` };
+  }
 
   const client = createSocialApiClient({ apiKey });
-  const wanted = handle.toLowerCase();
   const conversations: SocialApiInstagramConversation[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
