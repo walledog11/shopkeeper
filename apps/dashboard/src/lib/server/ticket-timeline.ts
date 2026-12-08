@@ -3,6 +3,7 @@ import { readAgentPlanCacheRecordShape } from '@shopkeeper/agent/plan-cache-shap
 import {
   isAgentNoteContent,
   isHandoffAcknowledgement,
+  SENDER_TYPE,
   stripAgentNotePrefix,
 } from '@shopkeeper/agent/thread-constants';
 import { isAgentTurnContent } from '@shopkeeper/agent/tools';
@@ -236,7 +237,9 @@ export async function loadTicketTimeline(organizationId: string, threadId: strin
     lines.push('  none');
   } else {
     const plan = cache.plan;
-    const latestMessageId = thread.messages.at(-1)?.id ?? null;
+    // A plan answers the latest message that is not a note, so the holding line
+    // sent after it leaves it current.
+    const latestMessageId = thread.messages.filter(message => message.senderType !== SENDER_TYPE.NOTE).at(-1)?.id ?? null;
     lines.push(
       `  drafted for message ${thread.cachedPlanMessageId ?? '-'}${thread.cachedPlanMessageId === latestMessageId ? ' (latest)' : ' (not the latest message)'}`,
       `  steps: ${plan.rawToolCalls.map(call => call.name).join(', ') || '-'}`,

@@ -445,6 +445,9 @@ async function main(): Promise<void> {
     if (settings.autonomyTier === 'trusted') {
       problems.push('Trust level is trusted: the refund can run without a card. Set it to guarded for this test');
     }
+    if (settings.autonomyTier === 'watch') {
+      problems.push('Every reply waits for your OK, so the agent cannot ask the customer to confirm the order. Set "Answer routine questions on its own?" to "Yes, answer them" in Settings → Approvals for this test');
+    }
 
     const binding = await db.orgMemberImessageBinding.findFirst({
       where: { orgMember: { organizationId } },
