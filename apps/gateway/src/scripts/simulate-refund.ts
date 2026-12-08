@@ -51,6 +51,7 @@ import {
 import { SHOPIFY_ACCESS_SELECT, shopifyContextFor } from '@shopkeeper/agent/shopify/access';
 import { createSocialApiClient, type SocialApiInstagramConversation } from '@shopkeeper/integrations/socialapi';
 import { blankAnswersInCalls, merchantAnswerSlotsInCalls } from '@shopkeeper/agent/reply-placeholders';
+import { readStoreFacts } from '@shopkeeper/agent/merchant-answer-kb';
 import { getSocialApiApiKey } from '../config/runtime-config.js';
 import { readPendingPlanArray, readPendingQuestion, type PendingPlan } from '../operator-context/serialization.js';
 import { eraseCustomers } from '../routes/shopify-compliance.js';
@@ -440,7 +441,7 @@ async function main(): Promise<void> {
 
     const settings = resolveAgentSettings(organization.settings);
     if (values.damage && settings.damageEvidence !== 'photo_required') {
-      problems.push('Damage claims do not need a photo in this workspace. Turn on "Require a photo for damage claims" for this test');
+      problems.push('Damage claims do not need a photo in this workspace. Turn on "Ask for a photo before any damage refund" in Settings → Approvals for this test');
     }
     if (settings.autonomyTier === 'trusted') {
       problems.push('Trust level is trusted: the refund can run without a card. Set it to guarded for this test');
@@ -536,6 +537,9 @@ async function main(): Promise<void> {
     }
 
     if (problems.length > 0) throw new Error(problems.join('\n'));
+    // The card asks for the refund timing only while Memory has none; otherwise
+    // the customer is told the saved answer.
+    const savedRefundTiming = (await readStoreFacts(organizationId)).refund_timing ?? null;
     console.log([
       `        Gateway        ${gateway}`,
       `        Customer       ${handle} (sender ${conversation!.participantId})`,
@@ -547,9 +551,11 @@ async function main(): Promise<void> {
       order
         ? `        Order          ${order.name}  ${order.current_total_price} ${order.currency}  zip ${order.shipping_address!.zip}`
         : `        Order          none left to refund: --execute creates a paid test order for ${orderToCreate!.title} (${orderToCreate!.price} ${orderToCreate!.currency})${values.damage ? ' and marks it shipped' : ''}`,
-      `        Refund timing  ${refundTiming
-        ? `"${refundTiming}" if the card asks (the script answers it${values.phone ? '' : ', so don\'t reply on your phone'})`
-        : 'not given: answer on your phone if the card asks'}`,
+      `        Refund timing  ${savedRefundTiming
+        ? `"${savedRefundTiming}" from Memory, which the customer is told${refundTiming ? ' (--refund-timing is not used)' : ''}`
+        : refundTiming
+          ? `"${refundTiming}" if the card asks (the script answers it${values.phone ? '' : ', so don\'t reply on your phone'})`
+          : 'not given: answer on your phone if the card asks'}`,
       ...(values.damage ? [`        Photo          yours: send one from ${handle} on Instagram when the agent asks`] : []),
       `        Approval       ${values.phone ? 'yours: text one change to the card from your phone, then approve the new card there' : 'by the script, the way the dashboard\'s Approve does'}`,
     ].join('\n'));
