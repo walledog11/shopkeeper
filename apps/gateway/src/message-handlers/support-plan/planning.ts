@@ -19,13 +19,14 @@ export function shouldSkipRequestWork(
   burst: ConversationBurst,
   sourceMessageId?: string,
   skipSummary?: boolean,
-  answeredOrderVerification = false,
+  answeredAgentAsk = false,
 ): boolean {
   if (!sourceMessageId) return false;
   if (burst.messages.at(-1)?.id !== sourceMessageId) return true;
-  // The customer answered the order confirmation the agent asked for. A bare
-  // "94107" is no request to the classifier, and the turn must still go on.
-  if (answeredOrderVerification) return false;
+  // The customer answered what the agent asked them for: the zip that confirms
+  // an order, or the photo of the damage. A bare "94107" or image is no request
+  // to the classifier, and the turn must still go on.
+  if (answeredAgentAsk) return false;
   const dispositionCoversBurst = skipSummary !== true
     || burst.messages[0]?.id === sourceMessageId;
   return thread?.requestSourceMessageId !== sourceMessageId
@@ -41,7 +42,7 @@ export async function precomputeThreadPlan(
     instruction?: string;
     sourceMessageId?: string;
     skipSummary?: boolean;
-    answeredOrderVerification?: boolean;
+    answeredAgentAsk?: boolean;
   } = {},
 ): Promise<PrecomputedPlanResult | null> {
   if (settings.autoPlanOnOpen === false) {
@@ -63,7 +64,7 @@ export async function precomputeThreadPlan(
       burst,
       options.sourceMessageId,
       options.skipSummary,
-      options.answeredOrderVerification,
+      options.answeredAgentAsk,
     )) {
       return null;
     }

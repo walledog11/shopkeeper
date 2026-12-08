@@ -472,7 +472,12 @@ letter (F) is not reused.
   photo. `damageEvidenceState` is the one owner of where a claim stands. The
   agent asks once, and only on a channel that can carry a photo
   (`shouldHydrateAgentMessageImages`: Instagram, email), which is the
-  only time `await_customer_photo` is offered. Compensation proposed without a
+  only time `await_customer_photo` is offered. A burst carrying the photo it
+  asked for (`burstAnswersPhotoRequest`) is planned whatever the classifier made
+  of a bare image, and resumes the claim's title and request, as an answered
+  order confirmation does. Neither answer narrows the planner's tools by its own
+  verdict (`answersAgentAsk`): the turn plans from the starter set, which holds
+  the order reads. Compensation proposed without a
   photo, a reply to the ask that has none, or a channel that cannot carry one
   raises the structural `damage_photo_missing` escalation, never an approvable
   card: a refund on the customer's word alone never reaches approval. With a

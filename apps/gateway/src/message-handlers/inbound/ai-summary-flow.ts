@@ -8,7 +8,7 @@ import { consumeThreadCachedPlan } from '@shopkeeper/agent/plan-execution';
 import { resolveAgentSettings, isWithinBusinessHours } from '@shopkeeper/agent/settings';
 import { CHANNEL } from '../../constants.js';
 import logger from '../../logger.js';
-import { getConversationBurst } from './conversation-burst.js';
+import { burstAnswersPhotoRequest, getConversationBurst } from './conversation-burst.js';
 import { generateThreadIntelligence } from './intelligence.js';
 import { evaluateOrderVerificationAnswers, OrderVerificationLookupError } from './order-verification-answers.js';
 import {
@@ -59,7 +59,7 @@ async function resolvePublishDecision(
   threadId: string,
   identity: { planId: string; sourceMessageId: string | null } | undefined,
   skipSummary?: boolean,
-  answeredOrderVerification?: boolean,
+  answeredAgentAsk?: boolean,
 ): Promise<PublishDecision> {
   if (!identity) return { publish: true, requestSummary: null };
   const [thread, latest, burst] = await Promise.all([
@@ -83,7 +83,7 @@ async function resolvePublishDecision(
   const verdictIsForThisRequest = thread.requestSourceMessageId === sourceMessageId;
   if (
     verdictIsForThisRequest
-    && shouldSkipRequestWork(thread, burst, sourceMessageId, skipSummary, answeredOrderVerification)
+    && shouldSkipRequestWork(thread, burst, sourceMessageId, skipSummary, answeredAgentAsk)
   ) {
     return { publish: false, reason: 'parks_no_work' };
   }
@@ -167,12 +167,13 @@ export async function processAiSummaryJob(data: AiSummaryJobData): Promise<void>
       );
       return false;
     });
+  const answeredAgentAsk = answeredOrderVerification || await burstAnswersPhotoRequest(organizationId, threadId);
 
-  // An answer to the order confirmation ("78703") is not a new request: the
-  // ticket keeps the title and summary of the request it answers, which the
-  // planner, the card and a handoff all resume. Only this burst's own verdict is
-  // replaced; a newer message's stands.
-  const resumesRequest = answeredOrderVerification && Boolean(threadExists.aiTitle || threadExists.requestSummary);
+  // An answer to what the agent asked for (the zip "78703", or the photo of the
+  // damage) is not a new request: the ticket keeps the title and summary of the
+  // request it answers, which the planner, the card and a handoff all resume.
+  // Only this burst's own verdict is replaced; a newer message's stands.
+  const resumesRequest = answeredAgentAsk && Boolean(threadExists.aiTitle || threadExists.requestSummary);
   if (resumesRequest) {
     await db.thread.updateMany({
       where: { id: threadId, organizationId, requestSourceMessageId: sourceMessageId },
@@ -191,7 +192,7 @@ export async function processAiSummaryJob(data: AiSummaryJobData): Promise<void>
       allowAutoExecute: false,
       sourceMessageId,
       skipSummary,
-      answeredOrderVerification,
+      answeredAgentAsk,
     });
     if (planResult?.autoExecuted) {
       // Routine answers and clarification questions are useful immediately and
@@ -211,7 +212,7 @@ export async function processAiSummaryJob(data: AiSummaryJobData): Promise<void>
       if (!autoExecutionOnlyHandedOff(planResult)) return;
     }
     const burst = await getConversationBurst(threadId);
-    if (shouldSkipRequestWork(updatedThread, burst, sourceMessageId, skipSummary, answeredOrderVerification)) {
+    if (shouldSkipRequestWork(updatedThread, burst, sourceMessageId, skipSummary, answeredAgentAsk)) {
       logger.info({ threadId, organizationId }, '[AISummary] Outside business hours — skipping auto-ack');
       return;
     }
@@ -224,7 +225,7 @@ export async function processAiSummaryJob(data: AiSummaryJobData): Promise<void>
     allowAutoExecute: true,
     sourceMessageId,
     skipSummary,
-    answeredOrderVerification,
+    answeredAgentAsk,
   });
 
   if (!planResult) {
@@ -273,7 +274,7 @@ export async function processAiSummaryJob(data: AiSummaryJobData): Promise<void>
     threadId,
     planResult.identity,
     skipSummary,
-    answeredOrderVerification,
+    answeredAgentAsk,
   );
   if (!decision.publish) {
     if (decision.reason === 'parks_no_work') {

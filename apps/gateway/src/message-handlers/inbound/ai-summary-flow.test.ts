@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   findThread: vi.fn(),
   updateThreads: vi.fn(),
   answeredOrderConfirmation: vi.fn(),
+  answeredPhoto: vi.fn(),
   findOrganization: vi.fn(),
   latestConversation: vi.fn(),
   requireOrgThread: vi.fn(),
@@ -51,7 +52,10 @@ vi.mock('@shopkeeper/agent/settings', () => ({
 }));
 
 vi.mock('./intelligence.js', () => ({ generateThreadIntelligence: mocks.intelligence }));
-vi.mock('./conversation-burst.js', () => ({ getConversationBurst: mocks.burst }));
+vi.mock('./conversation-burst.js', () => ({
+  getConversationBurst: mocks.burst,
+  burstAnswersPhotoRequest: mocks.answeredPhoto,
+}));
 vi.mock('./order-verification-answers.js', () => ({
   evaluateOrderVerificationAnswers: mocks.answeredOrderConfirmation,
   OrderVerificationLookupError: class OrderVerificationLookupError extends Error {},
@@ -80,6 +84,7 @@ beforeEach(() => {
   });
   mocks.findOrganization.mockResolvedValue({ settings: {} });
   mocks.answeredOrderConfirmation.mockResolvedValue(false);
+  mocks.answeredPhoto.mockResolvedValue(false);
   mocks.updateThreads.mockResolvedValue({ count: 1 });
   mocks.latestConversation.mockResolvedValue({ id: 'message_1', senderType: 'customer' });
   mocks.intelligence.mockResolvedValue({
@@ -138,6 +143,34 @@ describe('processAiSummaryJob ticket title', () => {
       where: { id: 'thread_1', organizationId: 'org_1', requestSourceMessageId: 'message_1' },
       data: { aiTitle: 'Refund for order 1050', requestSummary: 'Customer asks for a full refund on order #1050.' },
     });
+  });
+
+  // 2026-12-08: the photo an Instagram customer sent when the agent asked for
+  // one read to the classifier as no request, so the damage claim was never
+  // planned and no card reached the merchant.
+  it('resumes and plans the damage claim a requested photo answers', async () => {
+    mocks.findThread.mockResolvedValue({
+      id: 'thread_1',
+      aiTitle: 'Torn item refund',
+      requestSummary: 'Customer reports order #1019 arrived torn and asks for a full refund.',
+    });
+    mocks.intelligence.mockResolvedValue({
+      filterStatus: 'genuine',
+      requestDisposition: 'none',
+      requestSourceMessageId: 'message_1',
+    });
+    mocks.answeredPhoto.mockResolvedValue(true);
+    mocks.precompute.mockResolvedValue(null);
+
+    await processAiSummaryJob(JOB);
+
+    expect(mocks.updateThreads).toHaveBeenCalledWith({
+      where: { id: 'thread_1', organizationId: 'org_1', requestSourceMessageId: 'message_1' },
+      data: { aiTitle: 'Torn item refund', requestSummary: 'Customer reports order #1019 arrived torn and asks for a full refund.' },
+    });
+    expect(mocks.precompute).toHaveBeenCalledWith(
+      'org_1', 'thread_1', expect.anything(), expect.objectContaining({ answeredAgentAsk: true }),
+    );
   });
 
   it('lets a message that is not an answer retitle the ticket', async () => {

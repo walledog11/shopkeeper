@@ -138,6 +138,25 @@ describe("planAgent routing", () => {
       .toMatchObject({ kind: "needs_review", approvalAllowed: true });
   });
 
+  // 2026-12-08: the photo an Instagram customer sent when the agent asked for
+  // one read to the classifier as no request, so the planner was offered only
+  // replies and controls. It could not read the order and escalated the claim.
+  it("offers the order reads to the photo the agent asked for", async () => {
+    installAgentLogger(makeLogger());
+    mockCreate.mockResolvedValueOnce(singleToolUse("escalate_to_human", { reason: "Needs a look." }));
+
+    const ctx = makeCtx({
+      classifierSignals: classifierSignalsFor({ no_request: true }),
+      requestEvidence: {
+        customerImages: ["blob:attachments/org_1/photo_1/instagram-image.jpg"],
+        photoRequestedAt: "2026-12-08T20:00:00.000Z",
+      },
+    });
+    await planAgent({ ...ctx, thread: { ...ctx.thread, channelType: "ig_dm" } }, "Handle the latest message", AGENT_SETTINGS_DEFAULTS);
+
+    expect(toolNamesForCall(0)).toContain("get_order_by_name");
+  });
+
   // Regression for the C08 held-out: the request that led to the withheld
   // message still says "cancel" and names a shipped order, which is why Shopify
   // refused it. Judging that request's write again replaced the draft with an
