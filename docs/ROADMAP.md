@@ -7,7 +7,7 @@ Technical contracts and settled engineering decisions live with the code they go
 ([agent-runtime](agent-runtime.md), [runbook](production/runbook.md),
 [transport plan](socialapi-transport-plan.md)), not here.
 
-Last updated: 2026-12-07.
+Last updated: 2026-12-08.
 
 ## Next — the first real merchant
 
@@ -19,8 +19,6 @@ transcripts in the PR.
    photo; the SocialAPI gallery photo is stored on the ticket; and the merchant gets one
    card: the confirmation line, photos and the proposed resolution. `simulate:refund
    --damage` checks it while you send the photo from the customer's Instagram account.
-   Its refund is the first end-to-end agent refund since the GraphQL rewrite; the
-   mutation canary has proved each Shopify write on its own.
 2. **Close SocialAPI vendor diligence** before any external merchant's data flows: DPA,
    written retention/deletion answers and the terms §11.4 contradiction. When SocialAPI
    answers, add its retention to `/privacy`. Gates are in [socialapi-s0-diligence](production/socialapi-s0-diligence-2026-09-07.md).
