@@ -282,6 +282,10 @@ export async function planAgent(
     ? damageEvidenceState(ctx, resolvedSettings, askedAbout?.facts ?? null)
     : null;
   const damagePhotoAsk = orderUnconfirmed ? null : damageEvidence;
+  // The customer answered what the agent asked them for: the zip that confirmed
+  // the order, on the turn it lands, or the photo of the damage.
+  const answersAgentAsk = (orderVerification?.kind === "verified" && orderVerification.resumedRequest !== null)
+    || (damageEvidence?.kind === "photos" && Boolean(ctx.requestEvidence?.photoRequestedAt));
   const { stable, volatile } = buildSystemPromptParts(ctx, settings, {
     exactDraftProposal: true, damageEvidence: damagePhotoAsk, orderVerification,
   });
@@ -328,6 +332,7 @@ export async function planAgent(
     merchantInstruction: options?.merchantInstruction === true,
     ambiguousCustomerFollowUp: isAmbiguousCustomerFollowUp(ctx),
     withheldMessageFollowUp: options?.withheldMessageFollowUp === true,
+    answersAgentAsk,
   });
   // Discovery applies only when this selection actually offers it.
   const offersDiscovery = toolSelection.tools.some((tool) => tool.name === DISCOVERY_TOOL_NAME);
