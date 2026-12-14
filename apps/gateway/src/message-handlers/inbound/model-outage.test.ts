@@ -2,7 +2,7 @@ import { DelayedError } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { redis, listOperatorBindings, notifyOperator } = vi.hoisted(() => ({
-  redis: { set: vi.fn(), del: vi.fn() },
+  redis: { set: vi.fn(), del: vi.fn(), exists: vi.fn() },
   listOperatorBindings: vi.fn(),
   notifyOperator: vi.fn(),
 }));
@@ -53,6 +53,7 @@ describe('a customer message the model provider refuses', () => {
   });
 
   it('is held again without telling the merchant twice', async () => {
+    redis.exists.mockResolvedValueOnce(1);
     redis.set.mockResolvedValueOnce(null);
     const job = heldJob(NOW - 10 * 60_000);
 
@@ -79,5 +80,26 @@ describe('a customer message the model provider refuses', () => {
 
     expect(notifyOperator).toHaveBeenCalledOnce();
     expect(notifyOperator.mock.calls[0]?.[2]).toBe(MODEL_RECOVERED_NOTICE);
+  });
+
+  // Production 2026-12-13: one message the provider kept refusing while others
+  // went through texted the merchant "isn't responding" / "working again" in a loop.
+  it('fails as any job would once other messages are handled again', async () => {
+    redis.exists.mockResolvedValueOnce(0);
+    const job = heldJob(NOW - 10 * 60_000);
+
+    await expect(waitOutModelOutage(job, 'token', refusal, NOW)).rejects.toBe(refusal);
+
+    expect(job.moveToDelayed).not.toHaveBeenCalled();
+    expect(notifyOperator).not.toHaveBeenCalled();
+  });
+
+  it('is still held through a provider outage that comes and goes', async () => {
+    redis.exists.mockResolvedValueOnce(0);
+    redis.set.mockResolvedValueOnce(null);
+    const job = heldJob(NOW - 10 * 60_000);
+    const overloaded = Object.assign(new Error('overloaded'), { status: 529 });
+
+    await expect(waitOutModelOutage(job, 'token', overloaded, NOW)).rejects.toBeInstanceOf(DelayedError);
   });
 });
