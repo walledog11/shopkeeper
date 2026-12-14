@@ -23,6 +23,23 @@ function outageKey(organizationId: string): string {
   return `model-outage:${organizationId}`;
 }
 
+// No response, or a status the provider can clear on its own (the SDK's own
+// retry set). Anything else is a refusal of this request, or of the account.
+function isTransientRefusal(error: unknown): boolean {
+  const status = (error as { status?: unknown }).status;
+  return typeof status !== 'number' || status === 408 || status === 409 || status === 429 || status >= 500;
+}
+
+// The outage state outlives any hold, so a held message that finds it gone knows
+// another message was handled after it was refused.
+async function handledSinceHeld(organizationId: string): Promise<boolean> {
+  try {
+    return await getGatewayRedis().exists(outageKey(organizationId)) === 0;
+  } catch {
+    return false;
+  }
+}
+
 // Every bound phone hears it, best-effort: a failed push never holds the message.
 async function notifyMerchant(organizationId: string, body: string, idempotencyKey: string): Promise<void> {
   const bindings = await listOperatorBindings(organizationId).catch(() => []);
@@ -69,6 +86,10 @@ export async function waitOutModelOutage(
 ): Promise<never> {
   const since = job.data.modelOutageSince ?? now;
   if (now - since >= MAX_WAIT_MS) throw error;
+  // The provider is answering other messages and refused this one for a reason
+  // waiting won't fix: fail it as any job would rather than announce the outage again.
+  if (job.data.modelOutageSince !== undefined && !isTransientRefusal(error)
+    && await handledSinceHeld(job.data.organizationId)) throw error;
   await announceOutage(job.data.organizationId, since, error);
   if (job.data.modelOutageSince === undefined) await job.updateData({ ...job.data, modelOutageSince: since });
   await job.moveToDelayed(now + RETRY_EVERY_MS, token);
