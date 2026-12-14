@@ -1,4 +1,5 @@
 import { db } from '@shopkeeper/db';
+import { looksLikeImageReference } from '@shopkeeper/agent/image-attachments';
 import { selectCustomerBurst } from '@shopkeeper/agent/message-history';
 
 export interface BurstMessage {
@@ -51,4 +52,24 @@ export async function getConversationBurst(threadId: string): Promise<Conversati
     isFollowUp: messages.length > current.length,
     messages: current.map(({ id, contentText }) => ({ id, contentText })),
   };
+}
+
+/**
+ * Whether the burst carries a photo the agent asked this customer for. A bare
+ * image is no request to the classifier, but it answers the damage claim the
+ * photo was asked about. A photo is what the planner counts as one.
+ */
+export async function burstAnswersPhotoRequest(organizationId: string, threadId: string): Promise<boolean> {
+  const waiting = await db.thread.findFirst({
+    where: { id: threadId, organizationId, awaitingCustomer: 'damage_photo' },
+    select: { id: true },
+  });
+  if (!waiting) return false;
+  const { messages } = await getConversationBurst(threadId);
+  if (messages.length === 0) return false;
+  const withAttachments = await db.message.findMany({
+    where: { organizationId, threadId, id: { in: messages.map(message => message.id) }, attachments: { isEmpty: false } },
+    select: { attachments: true },
+  });
+  return withAttachments.some(message => message.attachments.some(looksLikeImageReference));
 }

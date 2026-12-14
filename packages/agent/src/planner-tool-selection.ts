@@ -45,6 +45,7 @@ type PlanningToolSelectionReason =
   | "no_classifier_signals"
   | "classifier_unaligned"
   | "unclassified_request"
+  | "answered_agent_ask"
   | "intent_bucket";
 
 
@@ -77,6 +78,9 @@ interface SelectPlanningToolsInput {
   // draft or escalate, and may not propose a write — nothing here can repeat or
   // retry one the approved run already committed or failed.
   withheldMessageFollowUp?: boolean;
+  // The customer's message answers what the agent asked them for: the zip that
+  // confirms the order, or the photo of the damage.
+  answersAgentAsk?: boolean;
 }
 
 // `await_customer_photo` and `await_order_verification` are listed so a narrowed
@@ -180,8 +184,9 @@ function addBucket(
 
 /**
  * Narrow aligned customer plans by the classifier's typed intent output.
- * Unknown or inconsistent request shapes use the starter set plus discovery;
- * a missing capability is recoverable in the same bounded loop.
+ * Unknown or inconsistent request shapes, and an answer to the agent's own ask,
+ * use the starter set plus discovery; a missing capability is recoverable in
+ * the same bounded loop.
  *
  * RequestFacts do not narrow capability availability. They can identify the
  * current request for refusal checks after planning, but do not hide adjacent
@@ -229,11 +234,17 @@ export function selectPlanningTools(input: SelectPlanningToolsInput): PlanningTo
   if (!classifierIsAligned(input)) return unclassified("classifier_unaligned");
 
   const { intents } = input.classifierSignals;
+  const risky = RISK_INTENTS.some((intent) => intents[intent]);
+  // The classifier reads only the answer, and a bare zip or photo is no
+  // request. The turn goes on with the request it answers, whose tools the
+  // answer's own verdict says nothing about.
+  if (input.answersAgentAsk && !risky) return starterSelection(input.availableTools, "answered_agent_ask");
+
   const availableNames = new Set(input.availableTools.map((tool) => tool.name));
   const selectedNames = new Set<string>(CONTROL_TOOL_NAMES);
   const buckets = new Set<PlanningToolBucket>();
 
-  if (RISK_INTENTS.some((intent) => intents[intent])) {
+  if (risky) {
     addBucket(buckets, selectedNames, "risk", []);
   } else {
     if (intents.mutative_request || intents.compensation_request) {
